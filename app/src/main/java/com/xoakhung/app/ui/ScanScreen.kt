@@ -3,10 +3,10 @@ package com.xoakhung.app.ui
 import android.net.Uri
 import android.util.LruCache
 import android.util.Size as PixelSize
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -18,15 +18,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -37,14 +41,13 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
-import androidx.compose.foundation.lazy.staggeredgrid.items
+import androidx.compose.foundation.lazy.staggeredgrid.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,7 +60,6 @@ import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -67,21 +69,29 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -98,6 +108,7 @@ import com.xoakhung.app.Screen
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 private fun count(n: Int) = "%,d".format(Locale.forLanguageTag("vi"), n)
@@ -106,13 +117,16 @@ private val thumbnails = object : LruCache<Uri, ImageBitmap>(48 * 1024) {
     override fun sizeOf(key: Uri, value: ImageBitmap) = value.width * value.height * 4 / 1024
 }
 
+/** Vài làn là đủ: cuộn nhanh thì ảnh đã trôi qua bị hủy ngay trong hàng chờ, không tranh máy với ảnh đang nhìn thấy. */
+private val thumbnailLane = Dispatchers.IO.limitedParallelism(4)
+
 @Composable
 fun rememberThumbnail(uri: Uri, size: Int): ImageBitmap? {
     val context = LocalContext.current
     var image by remember(uri) { mutableStateOf(thumbnails[uri]) }
     LaunchedEffect(uri) {
-        if (image == null) image = withContext(Dispatchers.IO) {
-            runCatching { context.contentResolver.loadThumbnail(uri, PixelSize(size, size), null).asImageBitmap() }.getOrNull()
+        if (image == null) image = withContext(thumbnailLane) {
+            runCatching { context.contentResolver.loadThumbnail(uri, PixelSize(size, size), null).asImageBitmap().apply { prepareToDraw() } }.getOrNull()
         }?.also { thumbnails.put(uri, it) }
     }
     return image
@@ -124,7 +138,9 @@ fun ScanScreen(model: AppModel, allow: () -> Unit, pickPhotos: () -> Unit, trash
     val library = model.library
     val photos = library.framed
     val selected = model.selected().size
-    BackHandler { model.screen = Screen.Home }
+    // Lưới ảnh rơi vào lần lượt lúc mới mở; cuộn xuống sau đó thì không diễn lại.
+    var entering by rememberSaveable { mutableStateOf(true) }
+    LaunchedEffect(photos.isNotEmpty()) { if (photos.isNotEmpty()) { delay(900); entering = false } }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton({ model.screen = Screen.Home }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Quay lại") }
@@ -150,8 +166,8 @@ fun ScanScreen(model: AppModel, allow: () -> Unit, pickPhotos: () -> Unit, trash
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 110.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalItemSpacing = 8.dp,
             ) {
-                items(photos, key = { it.id }) { photo ->
-                    Tile(photo, photo.id !in model.skipped, { model.toggle(photo.id) }, { model.add(listOf(photo.uri)) }, Modifier.animateItem())
+                itemsIndexed(photos, key = { _, it -> it.id }) { i, photo ->
+                    Tile(photo, photo.id !in model.skipped, { model.toggle(photo.id) }, { model.add(listOf(photo.uri)) }, Modifier.animateItem(placementSpec = settle()).appear(i.coerceAtMost(14), play = entering))
                 }
             } else if (library.scanned) Notice(
                 if (library.access == Library.Access.Some) "Chưa thấy ảnh nào có khung" else "Không còn ảnh nào có khung",
@@ -160,16 +176,17 @@ fun ScanScreen(model: AppModel, allow: () -> Unit, pickPhotos: () -> Unit, trash
 
             androidx.compose.animation.AnimatedVisibility(
                 selected > 0, Modifier.align(Alignment.BottomCenter),
-                enter = slideInVertically(spring(0.8f, 350f)) { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                enter = slideInVertically(bouncy()) { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
             ) {
                 val shade = MaterialTheme.colorScheme.background
                 Box(
                     Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to shade.copy(alpha = 0f), 0.35f to shade)).padding(start = 20.dp, end = 20.dp, top = 28.dp, bottom = 14.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Button({ if (Saver.isRunning) Saver.hidden = false else model.cleanSelected() }, Modifier.widthIn(max = 520.dp).fillMaxWidth().height(54.dp)) {
-                        Text(if (Saver.isRunning) "Xem tiến độ" else "Xóa khung ${count(selected)} ảnh", style = MaterialTheme.typography.labelLarge)
-                    }
+                    BigButton(
+                        if (Saver.isRunning) "Xem tiến độ" else "Xóa khung ${count(selected.coerceAtLeast(1))} ảnh",
+                        { if (Saver.isRunning) Saver.hidden = false else model.cleanSelected() }, Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+                    )
                 }
             }
         }
@@ -190,17 +207,16 @@ private fun Banner(visible: Boolean, text: String, onClick: () -> Unit) {
 private fun Status(library: Library) {
     val progress = library.progress
     Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 8.dp)) {
-        Text(
+        RollingText(
             when {
                 progress != null -> "Đã xem ${count(progress.first)} trên ${count(progress.second)} ảnh, thấy ${count(library.framed.size)} ảnh có khung"
                 library.framed.isNotEmpty() -> "Phần tô màu sẽ bị cắt. Bấm để bỏ chọn ảnh."
                 else -> ""
             },
-            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         AnimatedVisibility(progress != null, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
-            val shown by animateFloatAsState(progress?.let { it.first.toFloat() / it.second } ?: 1f, label = "scan")
-            LinearProgressIndicator({ shown }, Modifier.fillMaxWidth().padding(top = 10.dp).height(6.dp), drawStopIndicator = {})
+            WaveProgress(progress?.let { it.first.toFloat() / it.second } ?: 1f, Modifier.fillMaxWidth().padding(top = 10.dp))
         }
     }
 }
@@ -209,23 +225,26 @@ private fun Status(library: Library) {
 @Composable
 private fun Tile(photo: Framed, on: Boolean, toggle: () -> Unit, open: () -> Unit, modifier: Modifier) {
     val image = rememberThumbnail(photo.uri, 360)
+    val haptic = LocalHapticFeedback.current
+    val source = remember { MutableInteractionSource() }
     val chosen by animateFloatAsState(if (on) 1f else 0f, spring(stiffness = 600f), label = "chosen")
+    val shown by animateFloatAsState(if (image == null) 0f else 1f, tween(360), label = "photo")
     val accent = MaterialTheme.colorScheme.primary
     val w = photo.size.width.toFloat()
     val h = photo.size.height.toFloat()
     Box(
-        modifier.fillMaxWidth().aspectRatio((w / h).coerceIn(0.4f, 2.5f)).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
-            .toggleable(on, role = Role.Checkbox) { toggle() }.semantics { contentDescription = "Ảnh có khung" },
+        modifier.sharedPhoto(photo.uri).pressable(source, 0.95f).fillMaxWidth().aspectRatio((w / h).coerceIn(0.4f, 2.5f)).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.surfaceVariant)
+            .toggleable(on, source, LocalIndication.current, role = Role.Checkbox) { haptic.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff); toggle() }.semantics { contentDescription = "Ảnh có khung" },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = lerp(0.4f, 1f, chosen), filterQuality = FilterQuality.Medium) }
+            image?.let { drawImage(it, dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), alpha = lerp(0.4f, 1f, chosen) * shown, filterQuality = FilterQuality.Medium) }
             if (image == null || chosen == 0f) return@Canvas
             val i = photo.insets
             val l = i.left / w * size.width
             val t = i.top / h * size.height
             val r = size.width - i.right / w * size.width
             val b = size.height - i.bottom / h * size.height
-            val shade = accent.copy(alpha = 0.62f * chosen)
+            val shade = accent.copy(alpha = 0.62f * chosen * shown)
             drawRect(shade, Offset.Zero, Size(size.width, t))
             drawRect(shade, Offset(0f, b), Size(size.width, size.height - b))
             drawRect(shade, Offset(0f, t), Size(l, b - t))
@@ -248,7 +267,7 @@ private fun Tick(on: Boolean, modifier: Modifier) {
     val fill by animateColorAsState(if (on) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.28f), label = "tick")
     val grow by animateFloatAsState(if (on) 1f else 0f, spring(0.5f, 700f), label = "grow")
     Box(modifier.size(26.dp).background(fill, CircleShape).border(1.5.dp, Color.White, CircleShape), contentAlignment = Alignment.Center) {
-        Icon(Icons.Rounded.Check, null, Modifier.size((16 * grow).dp), tint = Color.White)
+        Icon(Icons.Rounded.Check, null, Modifier.size(16.dp).graphicsLayer { scaleX = grow; scaleY = grow }, tint = Color.White)
     }
 }
 
@@ -256,47 +275,58 @@ private fun Tick(on: Boolean, modifier: Modifier) {
 @Composable
 private fun Notice(title: String, detail: String, action: String, onClick: () -> Unit, clean: Boolean = false) {
     Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Searching(running = false, clean)
+        Box(Modifier.appear(0)) { Searching(running = false, clean) }
         Spacer(Modifier.height(26.dp))
-        Text(title, style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(title, Modifier.appear(1), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Spacer(Modifier.height(10.dp))
-        Text(detail, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.widthIn(max = 420.dp))
+        Text(detail, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.appear(2).widthIn(max = 420.dp))
         Spacer(Modifier.height(24.dp))
-        Button(onClick, Modifier.height(54.dp)) { Text(action, style = MaterialTheme.typography.labelLarge) }
+        BigButton(action, onClick, Modifier.appear(3))
     }
 }
 
 /** Lưới ảnh nhỏ với đường quét chạy qua; tấm nào có khung thì dải khung sáng lên. [clean]: không còn tấm nào có khung. */
 @Composable
-private fun Searching(running: Boolean, clean: Boolean = false) {
-    val sweep = if (!running) 0.62f else rememberInfiniteTransition(label = "sweep")
-        .animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "sweep").value
+fun Searching(running: Boolean, clean: Boolean = false) {
+    val moving = if (!running) null else rememberInfiniteTransition(label = "sweep")
+        .animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Reverse), label = "sweep")
     val paper = MaterialTheme.colorScheme.surface
     val edge = MaterialTheme.colorScheme.outlineVariant
-    val picture = MaterialTheme.colorScheme.surfaceVariant
     val accent = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(228.dp, 176.dp).semantics { contentDescription = if (running) "Đang tìm ảnh có khung" else "" }) {
+    Box(Modifier.size(228.dp, 176.dp).semantics { contentDescription = if (running) "Đang tìm ảnh có khung" else "" }) {
+    // Ảnh nhỏ nằm ở lớp riêng: đường quét chạy thì chỉ vẽ lại phần sáng, không vẽ lại mười hai phong cảnh.
+    Canvas(Modifier.matchParentSize().graphicsLayer { }) { tiles { at, tile, index, bar ->
+        val round = CornerRadius(7.dp.toPx())
+        drawRoundRect(edge, at - Offset(1f, 1f), Size(tile.width + 2f, tile.height + 2f), round)
+        drawRoundRect(paper, at, tile, round)
+        val inner = Rect(at + Offset(3f, 3f), Size(tile.width - 6f, tile.height - 6f - if (isFramed(index, clean)) bar else 0f))
+        clipPath(Path().apply { addRoundRect(RoundRect(inner, CornerRadius(5.dp.toPx()))) }) {
+            drawLandscape(inner.left, inner.top, inner.width, inner.height, Daytime.entries[(index * 3 + index / 4) % 4])
+        }
+    } }
+    Canvas(Modifier.matchParentSize()) {
         val gap = 10.dp.toPx()
-        val w = (size.width - gap * 3) / 4
         val h = (size.height - gap * 2) / 3
-        val y = size.height * sweep
-        for (row in 0..2) for (col in 0..3) {
-            val at = Offset(col * (w + gap), row * (h + gap))
-            val round = CornerRadius(7.dp.toPx())
-            drawRoundRect(edge, at - Offset(1f, 1f), Size(w + 2f, h + 2f), round)
-            drawRoundRect(paper, at, Size(w, h), round)
-            val framed = !clean && ((row * 4 + col) % 5 == 1 || row * 4 + col == 10)
-            val bar = if (framed) h * 0.24f else 0f
-            drawRoundRect(picture, at + Offset(3f, 3f), Size(w - 6f, h - 6f - bar), CornerRadius(5.dp.toPx()))
-            if (!framed) continue
-            val lit = (1f - kotlin.math.abs(y - at.y - h) / (h * 1.1f)).coerceIn(if (running) 0.12f else 0.85f, 1f)
-            drawRoundRect(accent.copy(alpha = lit), at + Offset(3f, h - bar), Size(w - 6f, bar - 3f), CornerRadius(3.dp.toPx()))
+        val y = size.height * (moving?.value ?: 0.62f)
+        tiles { at, tile, index, bar ->
+            if (!isFramed(index, clean)) return@tiles
+            val lit = (1f - kotlin.math.abs(y - at.y - h) / (h * 1.1f)).coerceIn(if (running) 0.22f else 0.85f, 1f)
+            drawRoundRect(accent.copy(alpha = lit), at + Offset(3f, h - bar), Size(tile.width - 6f, bar - 3f), CornerRadius(3.dp.toPx()))
         }
         if (running) {
             drawRect(Brush.verticalGradient(listOf(accent.copy(alpha = 0f), accent.copy(alpha = 0.18f)), y - h, y), Offset(-gap, y - h), Size(size.width + gap * 2, h))
             drawLine(accent, Offset(-gap, y), Offset(size.width + gap, y), 2.5.dp.toPx())
         }
     }
+    }
+}
+
+private fun isFramed(index: Int, clean: Boolean) = !clean && (index % 5 == 1 || index == 10)
+
+private inline fun DrawScope.tiles(draw: DrawScope.(at: Offset, tile: Size, index: Int, bar: Float) -> Unit) {
+    val gap = 10.dp.toPx()
+    val tile = Size((size.width - gap * 3) / 4, (size.height - gap * 2) / 3)
+    for (i in 0 until 12) draw(Offset(i % 4 * (tile.width + gap), i / 4 * (tile.height + gap)), tile, i, tile.height * 0.24f)
 }
 
 /** Lối vào tính năng quét ở màn hình chính; cũng là chỗ xem lại việc đang chạy nền. */
@@ -315,27 +345,27 @@ fun LibraryCard(model: AppModel, openScan: () -> Unit, modifier: Modifier) {
         library.access == Library.Access.Some -> "Tìm ảnh có khung trong máy" to "Mới xem được các ảnh bạn chọn"
         else -> "Tìm ảnh có khung trong máy" to if (library.scanned) "Không còn ảnh nào có khung" else "Quét cả thư viện rồi xóa một lượt"
     }
+    val source = remember { MutableInteractionSource() }
     Surface(
-        onClick = { if (job != null) Saver.hidden = false else openScan() },
-        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier,
+        onClick = { if (job != null) Saver.hidden = false else openScan() }, interactionSource = source,
+        shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = modifier.pressable(source, 0.98f),
     ) {
         Column {
             Row(Modifier.padding(start = 14.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                AnimatedContent(found > 0 && job == null, label = "lead", transitionSpec = { fadeIn() togetherWith fadeOut() }) { pile ->
+                AnimatedContent(found > 0 && job == null, label = "lead", transitionSpec = { (fadeIn() + scaleIn(bouncy(), 0.5f)) togetherWith (fadeOut() + scaleOut(targetScale = 0.7f)) }) { pile ->
                     if (pile) Pile(library.framed.take(3)) else Box(Modifier.size(52.dp).background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
                         Icon(Icons.Rounded.ImageSearch, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                     }
                 }
                 Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.titleMedium)
-                    Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    RollingText(title, MaterialTheme.typography.titleMedium)
+                    RollingText(detail, MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val share = when { job is SaveState.Running -> job.done.toFloat() / job.total; progress != null && progress.second > 20 -> progress.first.toFloat() / progress.second; else -> null }
             AnimatedVisibility(share != null) {
-                val shown by animateFloatAsState(share ?: 1f, label = "share")
-                LinearProgressIndicator({ shown }, Modifier.fillMaxWidth().height(4.dp), drawStopIndicator = {})
+                WaveProgress(share ?: 1f, Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp))
             }
         }
     }
@@ -344,11 +374,13 @@ fun LibraryCard(model: AppModel, openScan: () -> Unit, modifier: Modifier) {
 /** Ba tấm ảnh mới nhất xếp chồng lệch nhau. */
 @Composable
 private fun Pile(photos: List<Framed>) {
+    val spread = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { spread.animateTo(1f, bouncy()) }
     Box(Modifier.size(52.dp)) {
         photos.forEachIndexed { i, photo ->
             val image = rememberThumbnail(photo.uri, 360)
             Box(
-                Modifier.align(Alignment.Center).offset(((i - 1) * 5).dp, 0.dp).rotate((i - 1) * 9f).size(34.dp, 42.dp)
+                Modifier.align(Alignment.Center).graphicsLayer { translationX = (i - 1) * 5.dp.toPx() * spread.value; rotationZ = (i - 1) * 9f * spread.value }.size(34.dp, 42.dp)
                     .clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.outlineVariant).border(1.5.dp, MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp)),
             ) { image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.BottomCenter) } }
         }

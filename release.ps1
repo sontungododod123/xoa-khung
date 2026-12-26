@@ -59,7 +59,7 @@ $manifest = [ordered]@{
 git add -A
 git diff --cached --quiet
 if ($LASTEXITCODE -ne 0) {
-    [IO.File]::WriteAllText("$build\commit.txt", "v${name}: $Notes`n`nCo-Authored-By: Claude Code <noreply@anthropic.com>`n", $utf8)
+    [IO.File]::WriteAllText("$build\commit.txt", "v${name}: $Notes`n`nCo-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`n", $utf8)
     Invoke-Step 'Commit' { git commit -q -F "$build\commit.txt" }
 }
 Invoke-Step 'Đẩy mã nguồn' { git push -q origin HEAD:main }

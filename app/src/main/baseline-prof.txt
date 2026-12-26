@@ -1,0 +1,2 @@
+HSPLcom/xoakhung/app/**->**(**)**
+Lcom/xoakhung/app/**;

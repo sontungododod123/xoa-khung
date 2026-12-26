@@ -20,6 +20,7 @@ Lần đầu cài, máy sẽ hỏi quyền cài ứng dụng từ trình duyệt
 - Chỉnh tay bằng cách kéo cạnh, có kính lúp và tự hút vào ranh giới; bấm + / − để dịch từng pixel.
 - Nhấn giữ ảnh để so với bản gốc, chụm hai ngón để phóng to.
 - Tùy chọn xóa vị trí chụp, thời gian và tên máy khỏi ảnh lưu ra.
+- Giao diện sáng và tối, phong cảnh trang chủ đổi theo giờ trong ngày. Máy đã tắt hiệu ứng động thì app cũng đứng yên theo.
 - Mọi xử lý diễn ra trên máy. Ứng dụng chỉ dùng mạng để kiểm tra và tải bản mới từ trang này.
 
 ## Quyền cần cấp

@@ -1,7 +1,12 @@
 <resources>
     <color name="window">#FAF9F5</color>
     <color name="accent">#C6613F</color>
-    <style name="Theme.XoaKhung" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/window</item>
+    <style name="Base" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Launch" parent="Base">
+        <item name="android:windowBackground">@drawable/launch</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowDrawsSystemBarBackgrounds">true</item>
     </style>
+    <style name="Theme.XoaKhung" parent="Launch" />
 </resources>

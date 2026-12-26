@@ -18,13 +18,14 @@ import com.xoakhung.app.core.Side
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** Mỗi ảnh mở trong trình chỉnh được chép vào bộ nhớ đệm nên phải có giới hạn. Quét cả máy thì không giới hạn. */
 const val MAX_PHOTOS = 50
 
-enum class Screen { Home, Scan, Editor, Settings }
+enum class Screen { Welcome, Home, Scan, Editor, Settings }
 enum class ThemeMode { System, Light, Dark }
 
 class PhotoItem(val uri: Uri) {
@@ -50,6 +51,14 @@ class Settings(context: Context) {
         get() = prefs.getBoolean("refused", false)
         set(value) = prefs.edit { putBoolean("refused", value) }
 
+    /** Đã xem màn giới thiệu, đã thấy mẹo nhấn giữ để so ảnh. */
+    var welcomed
+        get() = prefs.getBoolean("welcomed", false)
+        set(value) = prefs.edit { putBoolean("welcomed", value) }
+    var hinted
+        get() = prefs.getBoolean("hinted", false)
+        set(value) = prefs.edit { putBoolean("hinted", value) }
+
     fun set(value: ThemeMode) { theme = value; prefs.edit { putInt("theme", value.ordinal) } }
     fun set(value: Output) { output = value; prefs.edit { putInt("output", value.ordinal) } }
     fun keepMetadata(value: Boolean) { keepMetadata = value; prefs.edit { putBoolean("metadata", value) } }
@@ -60,7 +69,11 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     val library = Library.get(app)
     val settings = Settings(app)
 
-    var screen by mutableStateOf(Screen.Home)
+    var screen by mutableStateOf(if (settings.welcomed) Screen.Home else Screen.Welcome)
+    /** Intro đang chạy; trang chủ chờ nó mở ra rồi mới xếp nội dung vào chỗ. */
+    var opened by mutableStateOf(false)
+    /** Trang chủ đã dàn cảnh lần đầu xong. */
+    var greeted = false
     /** Màn hình đã mở trình chỉnh ảnh, để quay về đúng chỗ. */
     private var cameFrom = Screen.Home
     val items = mutableStateListOf<PhotoItem>()
@@ -143,10 +156,14 @@ class AppModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeEditor() {
-        items.forEach { it.photo?.let(store::discard) }
-        items.clear()
+        val closing = items.toList()
         screen = cameFrom
         refreshRecent()
+        viewModelScope.launch {
+            delay(600) // ảnh còn đang bay về chỗ cũ, dọn ngay thì nó biến mất giữa đường
+            if (screen != Screen.Editor) items -= closing.toSet()
+            closing.forEach { it.photo?.let(store::discard) }
+        }
     }
 
     fun adjust(item: PhotoItem, insets: Insets) {

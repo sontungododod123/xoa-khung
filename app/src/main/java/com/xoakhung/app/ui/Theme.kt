@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.xoakhung.app.R
@@ -69,8 +70,8 @@ private fun sans(size: Int, line: Int, weight: FontWeight = FontWeight.Normal) =
     TextStyle(fontFamily = Sans, fontWeight = weight, fontSize = size.sp, lineHeight = line.sp)
 
 private val Type = Typography(
-    displaySmall = serif(36, 42),
-    headlineMedium = serif(29, 35),
+    displaySmall = serif(36, 42).copy(lineBreak = LineBreak.Heading),
+    headlineMedium = serif(29, 35).copy(lineBreak = LineBreak.Heading),
     titleLarge = serif(23, 29),
     titleMedium = sans(16, 23, FontWeight.SemiBold),
     titleSmall = sans(14, 20, FontWeight.SemiBold),

@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -32,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -61,6 +63,7 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -106,6 +109,13 @@ fun PhotoStage(
     var finger by remember { mutableStateOf(Offset.Zero) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
+
+    var gliding by remember { mutableStateOf<Job?>(null) }
+    fun zoomTo(target: Float, at: Offset) {
+        val z = zoom
+        val p = pan
+        gliding = scope.launch { animate(0f, 1f, animationSpec = settle()) { v, _ -> zoom = lerp(z, target, v).coerceAtLeast(1f); pan = lerp(p, at, v) } }
+    }
 
     // Cạnh đang kéo bám sát ngón tay; các thay đổi khác (hút, +/-, áp dụng loạt) thì trượt êm.
     val glide = if (dragging) snap() else spring<Float>(stiffness = Spring.StiffnessMediumLow)
@@ -186,6 +196,7 @@ fun PhotoStage(
         var lastTap = 0L
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
+            gliding?.cancel()
             var travelled = 0f
             var multi = false
             val hold = scope.launch { delay(160); if (zoom == 1f) holding = true }
@@ -212,10 +223,7 @@ fun PhotoStage(
             val tap = !holding && !multi && travelled < viewConfiguration.touchSlop
             holding = false
             if (tap && down.uptimeMillis - lastTap < 300) { // chạm đúp: phóng to 3 lần quanh điểm chạm
-                if (zoom > 1f) { zoom = 1f; pan = Offset.Zero } else {
-                    zoom = 3f
-                    pan = (Offset(size.width / 2f, size.height / 2f) - down.position) * 2f
-                }
+                if (zoom > 1f) zoomTo(1f, Offset.Zero) else zoomTo(3f, (Offset(size.width / 2f, size.height / 2f) - down.position) * 2f)
                 lastTap = 0L
             } else lastTap = if (tap) down.uptimeMillis else 0L
         }

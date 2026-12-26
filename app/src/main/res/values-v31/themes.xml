@@ -1,0 +1,6 @@
+<resources>
+    <style name="Theme.XoaKhung" parent="Launch">
+        <item name="android:windowSplashScreenBackground">@color/accent</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_foreground</item>
+    </style>
+</resources>

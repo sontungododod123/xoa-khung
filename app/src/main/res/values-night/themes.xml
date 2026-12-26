@@ -1,6 +1,4 @@
 <resources>
     <color name="window">#262624</color>
-    <style name="Theme.XoaKhung" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/window</item>
-    </style>
+    <style name="Base" parent="android:Theme.Material.NoActionBar" />
 </resources>
