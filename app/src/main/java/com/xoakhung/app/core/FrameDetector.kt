@@ -165,6 +165,13 @@ object FrameDetector {
     /** Các lớp trang trí bên trong khung chỉ được dày thêm chừng này. */
     private fun reach(w: Int, h: Int, side: Side) = max(12, (if (side.vertical) w else h) / 30)
 
+    /** Khung đủ rõ để tự cắt khi quét cả thư viện, null nếu không. */
+    fun obvious(r: Raster): Insets? {
+        val frame = detect(r)
+        val worthIt = Side.entries.any { frame.insets[it] * 100 >= min(r.width, r.height) }
+        return frame.insets.takeIf { frame.sure && worthIt && holdsPhoto(r, it) }
+    }
+
     /** Phần trong khung là ảnh chụp, không phải ảnh màn hình hay trang tài liệu (nền một màu phẳng tuyệt đối). */
     fun holdsPhoto(r: Raster, inside: Insets): Boolean {
         val shades = IntArray(1 shl 15)

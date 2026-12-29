@@ -1,0 +1,62 @@
+# App iPhone. Máy Windows không dựng được: .github/workflows/ios.yml chạy xcodegen và xcodebuild trên máy Mac của GitHub.
+name: XoaKhung
+options:
+  bundleIdPrefix: com.xoakhung
+  developmentLanguage: vi
+  deploymentTarget: { iOS: "18.0" }
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Manual
+    # build.sh truyền số thật, lấy từ version.properties dùng chung với Android
+    MARKETING_VERSION: "0.0.0"
+    CURRENT_PROJECT_VERSION: "0"
+    "FRAMEWORK_SEARCH_PATHS[sdk=iphoneos*]": $(SRCROOT)/Core/build/bin/iosArm64/releaseFramework
+    "FRAMEWORK_SEARCH_PATHS[sdk=iphonesimulator*]": $(SRCROOT)/Core/build/bin/iosSimulatorArm64/releaseFramework
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
+targets:
+  XoaKhung:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.xoakhung.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: App/Guard.h
+        OTHER_LDFLAGS: -framework XoaKhungCore
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Xóa Khung
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: vi
+        UILaunchScreen: { UIColorName: LaunchBack, UIImageName: LaunchMark }
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest: { UIApplicationSupportsMultipleScenes: false, UISceneConfigurations: {} }
+        CADisableMinimumFrameDurationOnPhone: true   # cho phép 120 Hz trên iPhone Pro
+        ITSAppUsesNonExemptEncryption: false
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:   # hiện trong bảng chia sẻ của app Ảnh và Tệp
+          - { CFBundleTypeName: Ảnh, CFBundleTypeRole: Viewer, LSHandlerRank: Alternate, LSItemContentTypes: [public.image] }
+        BGTaskSchedulerPermittedIdentifiers: [com.xoakhung.app.save]
+        NSPhotoLibraryUsageDescription: Để tìm các ảnh còn khung và lưu ảnh sạch. Mọi việc chạy ngay trên máy, ảnh không gửi đi đâu.
+        NSPhotoLibraryAddUsageDescription: Để lưu ảnh đã xóa khung vào app Ảnh.
+  Tests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests/Unit]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
+    dependencies: [{ target: XoaKhung }]
+  UITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Tests/UI]
+    settings: { base: { GENERATE_INFOPLIST_FILE: "YES" } }
+    dependencies: [{ target: XoaKhung }]
+schemes:
+  XoaKhung:
+    build: { targets: { XoaKhung: all } }
+    test: { targets: [Tests, UITests] }

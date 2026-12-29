@@ -22,7 +22,6 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.IOException
-import kotlin.math.min
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -184,11 +183,9 @@ class Library private constructor(private val context: Context) {
         val none = Seen(row.modified, null, null)
         try {
             val (raster, size) = resolver.openFileDescriptor(uriOf(row.id), "r")?.use { decodeSmall(it.fileDescriptor, row.degrees, SCAN_SIZE) } ?: return none
-            val frame = FrameDetector.detect(raster)
-            val worthIt = Side.entries.any { frame.insets[it] * 100 >= min(raster.width, raster.height) }
-            if (!frame.sure || !worthIt || !FrameDetector.holdsPhoto(raster, frame.insets)) return none
+            val found = FrameDetector.obvious(raster) ?: return none
             val k = size.width.toFloat() / raster.width
-            return Seen(row.modified, size, Side.entries.fold(Insets()) { all, side -> all.with(side, (frame.insets[side] * k).toInt()) })
+            return Seen(row.modified, size, Side.entries.fold(Insets()) { all, side -> all.with(side, (found[side] * k).toInt()) })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) { // ảnh hỏng hoặc vừa bị xóa

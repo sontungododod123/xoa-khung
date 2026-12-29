@@ -1,6 +1,5 @@
 package com.xoakhung.app.core
 
-import java.io.ByteArrayOutputStream
 import kotlin.math.roundToInt
 
 /**
@@ -366,7 +365,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
 
     // ---------------------------------------------------------------- ghi lại
 
-    private class Encoder(val out: ByteArrayOutputStream) {
+    private class Encoder(val out: ByteSink) {
         private var buf = 0
         private var count = 0
 
@@ -435,7 +434,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
         }
     }
 
-    private fun write(x: Int, y: Int, w: Int, h: Int, metadata: (ByteArrayOutputStream) -> Unit): ByteArray {
+    private fun write(x: Int, y: Int, w: Int, h: Int, metadata: (ByteSink) -> Unit): ByteArray {
         val window = Window(x, y, w, h)
         val freq = Array(4) { LongArray(257) }
         window.forEachSymbol { t, s, _, _ -> freq[t][s]++ }
@@ -443,7 +442,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
         val used = (0 until 4).filter { it % 2 < tableCount }
         val tables = Array(4) { if (it in used) HuffmanTable.optimal(freq[it]) else null }
 
-        val out = ByteArrayOutputStream(src.size)
+        val out = ByteSink(src.size)
         fun w16(v: Int) { out.write(v shr 8); out.write(v) }
         fun marker(m: Int) { out.write(0xFF); out.write(m) }
 
@@ -480,18 +479,18 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
         return out.toByteArray()
     }
 
-    private fun ByteArrayOutputStream.segment(marker: Int, data: ByteArray) {
+    private fun ByteSink.segment(marker: Int, data: ByteArray) {
         write(0xFF); write(marker)
         write((data.size + 2) shr 8); write(data.size + 2)
-        write(data, 0, data.size)
+        write(data)
     }
 
     private fun xmp(s: Segment) =
-        if (s.marker == 0xE1 && s.starts("http://ns.adobe.com/xap/")) String(src, s.start, s.end - s.start, Charsets.ISO_8859_1) else null
+        if (s.marker == 0xE1 && s.starts("http://ns.adobe.com/xap/")) CharArray(s.end - s.start) { (src[s.start + it].toInt() and 0xFF).toChar() }.concatToString() else null
 
     private fun Segment.starts(id: String) = end - start >= id.length && id.indices.all { src[start + it].toInt() == id[it].code }
 
-    private fun writeMetadata(out: ByteArrayOutputStream, w: Int, h: Int, keep: Boolean, gainMapSize: Int) {
+    private fun writeMetadata(out: ByteSink, w: Int, h: Int, keep: Boolean, gainMapSize: Int) {
         for (s in segments) {
             val data = src.copyOfRange(s.start, s.end)
             when (s.marker) {
@@ -558,7 +557,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
                 var index = 0
                 val main = jpeg.write(x, y, w, h) { out ->
                     jpeg.writeMetadata(out, w, h, keepMetadata, map?.size ?: 0)
-                    index = out.size() + 4 // sau mã đoạn và độ dài
+                    index = out.size + 4 // sau mã đoạn và độ dài
                     if (map != null) jpeg.run { out.segment(0xE2, UltraHdr.index()) }
                 }
                 return if (map == null) main else UltraHdr.join(main, index, map)
@@ -578,7 +577,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
 
         private fun ceilDiv(a: Int, b: Int) = (a + b - 1) / b
 
-        private fun bitSize(v: Int) = 32 - Integer.numberOfLeadingZeros(if (v < 0) -v else v)
+        private fun bitSize(v: Int) = 32 - (if (v < 0) -v else v).countLeadingZeroBits()
     }
 }
 

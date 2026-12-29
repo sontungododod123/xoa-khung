@@ -1,0 +1,47 @@
+# Bản iPhone. Phát hành bản mới bằng release.ps1 thì file IPA tự được dựng và gắn vào cùng bản phát hành đó.
+name: iPhone
+on:
+  release: { types: [published] }
+  push: { branches: [iphone] }
+  workflow_dispatch:
+permissions: { contents: write }
+env: { HOMEBREW_NO_AUTO_UPDATE: "1", HOMEBREW_NO_INSTALL_CLEANUP: "1" }
+jobs:
+  core:
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with: { path: "~/.konan\n~/.gradle/caches/modules-2", key: "kotlin-${{ hashFiles('ios/Core/build.gradle.kts') }}" }
+      - run: bash ios/build.sh core
+  test:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with: { path: "~/.konan\n~/.gradle/caches/modules-2", key: "kotlin-${{ hashFiles('ios/Core/build.gradle.kts') }}" }
+      - run: brew install -q xcodegen && bash ios/build.sh test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: test, path: ios/out, retention-days: 3 }
+  ipa:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with: { path: "~/.konan\n~/.gradle/caches/modules-2", key: "kotlin-${{ hashFiles('ios/Core/build.gradle.kts') }}" }
+      - run: xcodebuild -version && brew install -q xcodegen && bash ios/build.sh ipa
+      - uses: actions/upload-artifact@v7
+        with: { name: ipa, path: ios/out/*.ipa, retention-days: 5, if-no-files-found: error }
+  publish:
+    if: github.event_name == 'release'
+    needs: [core, test, ipa]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { name: ipa }
+      - run: gh release upload "${{ github.event.release.tag_name }}" ./*.ipa --repo "${{ github.repository }}" --clobber
+        env: { GH_TOKEN: "${{ github.token }}" }

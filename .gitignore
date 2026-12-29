@@ -7,3 +7,6 @@ local.properties
 .idea/
 *.iml
 .claude/
+/ios/*.xcodeproj/
+/ios/App/Info.plist
+/ios/out/
