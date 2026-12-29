@@ -210,7 +210,11 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
 
     /** Đọc hết mọi scan vào bộ nhớ. */
     private fun decodeAll() {
-        for (c in components) c.coefs = ShortArray(Math.multiplyExact(c.blocksPerLine * c.blocksPerColumn, 64))
+        for (c in components) {
+            val blocks = c.blocksPerLine * c.blocksPerColumn
+            if (blocks > Int.MAX_VALUE / 64) throw Unsupported("Ảnh quá lớn")
+            c.coefs = ShortArray(blocks * 64)
+        }
         var p = firstScan
         while (true) {
             while (p < src.size && u8(p) != 0xFF) p++
