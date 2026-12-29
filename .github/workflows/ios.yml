@@ -18,7 +18,7 @@ jobs:
     needs: core
     strategy:
       fail-fast: false
-      matrix: { include: [{ job: test, os: macos-26 }, { job: ipa, os: xcode-27 }] }
+      matrix: { include: [{ job: test, os: macos-26 }, { job: ipa, os: macos-26 }] }
     name: ${{ matrix.job }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

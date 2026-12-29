@@ -28,7 +28,7 @@ struct RootView: View {
                 .transition(.opacity)
             } else {
                 WelcomeView(start: model.opened) { withAnimation(.smooth(duration: 0.5)) { model.welcomed = true } }
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(0.94))))
+                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .scale(scale: 0.94))))
             }
             SaveOverlay(model: model)
             ToastBar(model: model)
