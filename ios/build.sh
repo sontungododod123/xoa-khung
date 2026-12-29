@@ -1,5 +1,5 @@
 #!/bin/bash
-# Chạy trên máy Mac. ./build.sh core | test | ipa
+# ./build.sh core | test | ipa. Hai việc sau cần máy Mac.
 set -euo pipefail
 cd "$(dirname "$0")"
 value() { grep "^$1=" ../version.properties | cut -d= -f2 | tr -d '\r '; }
@@ -8,13 +8,13 @@ gradle() { sh ../gradlew -p Core --console=plain -q "$@"; }
 app() { xcodebuild -project XoaKhung.xcodeproj -scheme XoaKhung MARKETING_VERSION="$name" CURRENT_PROJECT_VERSION="$code" "$@"; }
 
 case "$1" in
-core) # kết quả phải giống hệt bản Android
-  gradle jvmTest iosSimulatorArm64Test ;;
+core) # chạy trên Linux: kết quả phải giống hệt bản Android
+  gradle jvmTest linuxX64Test ;;
 test)
   phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
   echo "Máy ảo: $(xcrun simctl list devices available | grep "$phone")"
   (xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" >/dev/null) & boot=$!
-  gradle linkReleaseFrameworkIosSimulatorArm64
+  gradle iosSimulatorArm64Test linkReleaseFrameworkIosSimulatorArm64
   xcodegen generate -q
   mkdir -p out/photos && swiftc -O Tests/make-photos.swift -o out/make-photos && out/make-photos out/photos
   app -destination "id=$phone" -derivedDataPath build CODE_SIGN_IDENTITY=- -quiet build-for-testing

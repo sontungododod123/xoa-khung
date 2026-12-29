@@ -388,6 +388,9 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
         fun flush() { while (count != 0) put(1, 1) }
     }
 
+    /** Không dùng hàm inline ở đây: trình biên dịch cho iPhone hỏng khi chép hàm của lớp lồng ra ngoài. Kiểu riêng thì khỏi bọc số nguyên. */
+    private fun interface Symbols { fun take(table: Int, symbol: Int, extra: Int, bits: Int) }
+
     private inner class Window(x0: Int, y0: Int, w: Int, h: Int) {
         private val mcusX = x0 / mcuWidth until x0 / mcuWidth + ceilDiv(w, mcuWidth)
         private val mcusY = y0 / mcuHeight until y0 / mcuHeight + ceilDiv(h, mcuHeight)
@@ -413,7 +416,7 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
         }
 
         /** Duyệt mọi ký hiệu Huffman của vùng giữ lại: (bảng, ký hiệu, giá trị kèm theo, số bit). */
-        inline fun forEachSymbol(emit: (table: Int, symbol: Int, extra: Int, bits: Int) -> Unit) {
+        fun forEachSymbol(emit: Symbols) {
             val preds = IntArray(components.size)
             forEachBlock { ci, z, at ->
                 val t = if (ci == 0) 0 else 1
@@ -422,18 +425,18 @@ class LosslessJpeg private constructor(private val src: ByteArray) {
                 preds[ci] = dc
                 val dcBits = bitSize(diff)
                 if (dcBits > 11) throw Unsupported("Hệ số vượt chuẩn")
-                emit(t, dcBits, if (diff < 0) diff - 1 else diff, dcBits)
+                emit.take(t, dcBits, if (diff < 0) diff - 1 else diff, dcBits)
                 var run = 0
                 for (k in 1..63) {
                     val a = z[at + k].toInt()
                     if (a == 0) { run++; continue }
-                    while (run > 15) { emit(t + 2, 0xF0, 0, 0); run -= 16 }
+                    while (run > 15) { emit.take(t + 2, 0xF0, 0, 0); run -= 16 }
                     val s = bitSize(a)
                     if (s > 10) throw Unsupported("Hệ số vượt chuẩn")
-                    emit(t + 2, (run shl 4) or s, if (a < 0) a - 1 else a, s)
+                    emit.take(t + 2, (run shl 4) or s, if (a < 0) a - 1 else a, s)
                     run = 0
                 }
-                if (run > 0) emit(t + 2, 0, 0, 0)
+                if (run > 0) emit.take(t + 2, 0, 0, 0)
             }
         }
     }
