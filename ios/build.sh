@@ -1,20 +1,21 @@
 #!/bin/bash
-# ./build.sh core | test | ipa. Hai việc sau cần máy Mac.
+# ./build.sh core | kit-test | test | kit-ipa | ipa. Trừ core, việc nào cũng cần máy Mac; kit-* phải chạy trước.
 set -euo pipefail
 cd "$(dirname "$0")"
 value() { grep "^$1=" ../version.properties | cut -d= -f2 | tr -d '\r '; }
 name=$(value name); code=$(value code)
-gradle() { sh ../gradlew -p Core --console=plain -q "$@"; }
+gradle() { for i in 1 2 3; do sh ../gradlew -p Core --console=plain -q "$@" && return; [ $i = 3 ] || sleep 10; done; return 1; } # mạng của máy dựng hay đứt
 app() { xcodebuild -project XoaKhung.xcodeproj -scheme XoaKhung MARKETING_VERSION="$name" CURRENT_PROJECT_VERSION="$code" "$@"; }
 
 case "$1" in
 core) # chạy trên Linux: kết quả phải giống hệt bản Android
   gradle jvmTest linuxX64Test ;;
+kit-test) gradle iosSimulatorArm64Test linkReleaseFrameworkIosSimulatorArm64 ;;
+kit-ipa) gradle linkReleaseFrameworkIosArm64 ;;
 test)
   phone=$(xcrun simctl list devices available | grep -E 'iPhone [0-9]+ Pro \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
   echo "Máy ảo: $(xcrun simctl list devices available | grep "$phone")"
   (xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" >/dev/null) & boot=$!
-  gradle iosSimulatorArm64Test linkReleaseFrameworkIosSimulatorArm64
   xcodegen generate -q
   mkdir -p out/photos && swiftc -O Tests/make-photos.swift -o out/make-photos && out/make-photos out/photos
   app -destination "id=$phone" -derivedDataPath build CODE_SIGN_IDENTITY=- -quiet build-for-testing
@@ -31,7 +32,6 @@ test)
   rm -rf out/result.xcresult out/make-photos
   exit $failed ;;
 ipa)
-  gradle linkReleaseFrameworkIosArm64
   xcodegen generate -q
   app -configuration Release -destination generic/platform=iOS -derivedDataPath build CODE_SIGNING_ALLOWED=NO -quiet build
   bundle=build/Build/Products/Release-iphoneos/XoaKhung.app
