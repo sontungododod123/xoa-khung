@@ -286,7 +286,10 @@ enum PhotoLibrary {
         switch source {
         case .file(let url):
             let open = url.startAccessingSecurityScopedResource()
-            defer { if open { url.stopAccessingSecurityScopedResource() } }
+            defer {
+                if open { url.stopAccessingSecurityScopedResource() }
+                if url.path.contains("/Documents/Inbox/") { try? FileManager.default.removeItem(at: url) } // bản chép riêng cho app khi chia sẻ sang
+            }
             facts.name = url.lastPathComponent
             facts.date = try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             return (try Data(contentsOf: url), facts)

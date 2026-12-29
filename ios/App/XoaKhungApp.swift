@@ -20,7 +20,7 @@ struct RootView: View {
                         .navigationDestination(for: Route.self) { route in
                             switch route {
                             case .scan: ScanView(model: model, space: space)
-                            case .editor: EditorView(model: model).navigationTransition(.zoom(sourceID: model.item?.source.assetID ?? "pick", in: space))
+                            case .editor: EditorView(model: model).navigationTransition(.zoom(sourceID: model.path.contains(.scan) ? model.item?.source.assetID ?? "" : "pick", in: space))
                             case .settings: SettingsView(model: model)
                             }
                         }

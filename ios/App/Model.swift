@@ -183,6 +183,7 @@ final class AppModel {
     func saveInBackground() {
         guard saver.running != nil else { return } // vừa xong đúng lúc bấm: cứ để bảng kết quả hiện ra
         withAnimation(.settle) { saver.hidden = true }
+        items.forEach { $0.adjusted = false } // đang được lưu rồi, không phải bỏ dở
         path.removeAll { $0 == .editor }
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
     }
