@@ -7,8 +7,7 @@ final class TourTests: XCTestCase {
 
     override func setUp() { continueAfterFailure = false }
 
-    private func launch(_ arguments: [String] = [], style: XCUIDevice.Appearance = .light) {
-        XCUIDevice.shared.appearance = style
+    private func launch(_ arguments: [String] = []) {
         app = XCUIApplication()
         app.launchArguments = arguments
         app.launch()
@@ -38,6 +37,15 @@ final class TourTests: XCTestCase {
     func test2QuetSuaLuu() {
         launch(["-welcomed", "YES"])
         let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ảnh còn khung'")).firstMatch
+        if !card.waitForExistence(timeout: 15) { // lần đầu: đi qua màn xin quyền như người mới cài
+            app.buttons.containing(NSPredicate(format: "label CONTAINS 'Tìm ảnh có khung'")).firstMatch.tap(); sleep(2); shot("xin-quyen")
+            tap("Cho phép xem ảnh")
+            let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+            let allow = system.alerts.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'Full Access' OR label CONTAINS[c] 'đầy đủ'")).firstMatch
+            XCTAssert(allow.waitForExistence(timeout: 15)); shot("bang-xin-quyen"); allow.tap()
+            sleep(1); shot("dang-quet")
+            app.navigationBars.buttons.firstMatch.tap()
+        }
         XCTAssert(card.waitForExistence(timeout: 60)); sleep(3); shot("trang-chu-da-quet")
         card.tap(); sleep(3); shot("luoi-anh")
 
@@ -69,13 +77,22 @@ final class TourTests: XCTestCase {
     }
 
     func test3CaiDatVaNenToi() {
-        launch(["-welcomed", "YES"], style: .dark)
+        launch(["-welcomed", "YES", "-theme", "2"])
         sleep(4); shot("toi-trang-chu")
         tap("Cài đặt"); sleep(1); shot("toi-cai-dat")
         app.swipeUp(); sleep(1); shot("toi-cai-dat-duoi")
         app.swipeDown(); sleep(1)
         app.buttons["Sáng"].firstMatch.tap(); usleep(250_000); shot("doi-sang"); sleep(1); shot("cai-dat-sang")
         app.buttons["Theo máy"].firstMatch.tap(); sleep(1)
+    }
+
+    func test6ThuNutCaiDat() { // TẠM
+        for n in ["0", "20"] {
+            launch(["-welcomed", "YES", "-thu", n]); sleep(3)
+            app.buttons["Cài đặt"].firstMatch.tap(); sleep(2)
+            print("XK| nut cai dat thu=\(n) mo duoc=\(app.navigationBars["Cài đặt"].exists)")
+            app.terminate()
+        }
     }
 
     func test4ChonAnhBangTay() {

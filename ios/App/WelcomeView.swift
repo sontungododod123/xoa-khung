@@ -19,15 +19,7 @@ struct WelcomeView: View {
         VStack(spacing: 0) {
             Button("Bỏ qua", action: onDone).font(.body.weight(.medium)).foregroundStyle(Color.clay)
                 .frame(minWidth: 72, minHeight: 44).frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 12).appear(4, start)
-            ScrollView(.horizontal) {
-                HStack(spacing: 0) {
-                    ForEach(Self.pages.indices, id: \.self) { i in
-                        slide(i).containerRelativeFrame([.horizontal, .vertical])
-                    }
-                }.scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.paging).scrollPosition(id: $page).scrollIndicators(.hidden)
-            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x / max(1, $0.containerSize.width) } action: { _, now in scroll = now }
+            if (1...7).contains(thu), thu != 2 { pager(nil) } else { GeometryReader { box in pager(box.size) } }
             HStack {
                 dots
                 Spacer()
@@ -39,23 +31,34 @@ struct WelcomeView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.paper)
     }
 
+    @ViewBuilder private func pager(_ size: CGSize?) -> some View {
+        let row = ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Self.pages.indices, id: \.self) { i in
+                    if let size { slide(i).frame(width: size.width, height: size.height) } else { slide(i).containerRelativeFrame([.horizontal, .vertical]) }
+                }
+            }.scrollTargetLayout()
+        }.scrollTargetBehavior(.paging).scrollIndicators(.hidden)
+        if thu == 5 { row } else if thu == 6 { row.scrollPosition(id: $page) } else {
+            row.scrollPosition(id: $page)
+                .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x / max(1, $0.containerSize.width) } action: { _, now in scroll = now }
+        }
+    }
+
     @ViewBuilder private func slide(_ i: Int) -> some View {
         let layout = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
         layout {
             Group {
-                switch i {
+                if thu == 7 { Color.red } else { switch i {
                 case 0: CutIllustration(start: start)
                 case 1: Searching(running: start && at == 1)
                 default: KeepIllustration(start: start && at == 2)
-                }
+                } }
             }
             .frame(maxWidth: 380, maxHeight: 320).padding(.horizontal, 12).appear(0, start)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            // Lật trang: hình trôi chậm hơn chữ nên trông có chiều sâu.
-            .visualEffect { view, box in
-                let off = box.frame(in: .scrollView).minX / max(1, box.size.width)
-                return view.offset(x: -off * box.size.width * 0.45).scaleEffect(1 - min(1, abs(off)) * 0.18).opacity(1 - min(1, abs(off)))
-            }
+            .modifier(Turn())
+            if thu == 4 { Text(Self.pages[i].1).frame(maxHeight: 250) } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     Text(Self.pages[i].0).font(.serif(.largeTitle)).foregroundStyle(Color.ink).appear(1, start)
@@ -64,6 +67,7 @@ struct WelcomeView: View {
                 .padding(.horizontal, 28).padding(.vertical, 20).frame(maxWidth: 520, alignment: .leading)
             }
             .scrollBounceBehavior(.basedOnSize).frame(maxWidth: .infinity, maxHeight: height == .compact ? .infinity : 250)
+            }
         }
     }
 
@@ -75,5 +79,18 @@ struct WelcomeView: View {
             }
         }
         .accessibilityElement().accessibilityLabel("Trang \(at + 1) trên \(Self.pages.count)")
+    }
+}
+
+private struct Turn: ViewModifier {
+    func body(content: Content) -> some View {
+        if thu == 3 { content } else {
+            content
+            // Lật trang: hình trôi chậm hơn chữ nên trông có chiều sâu.
+            .visualEffect { view, box in
+                let off = box.frame(in: .scrollView).minX / max(1, box.size.width)
+                return view.offset(x: -off * box.size.width * 0.45).scaleEffect(1 - min(1, abs(off)) * 0.18).opacity(1 - min(1, abs(off)))
+            }
+        }
     }
 }

@@ -122,7 +122,7 @@ struct CutIllustration: View {
     private func draw(_ c: GraphicsContext, _ size: CGSize, _ t: CGFloat, _ tilt: CGPoint) {
         let scan = easeInOut(phase(t, 0.10, 0.40)), fall = land(phase(t, 0.42, 0.86))
         let rise = plays > 0 ? 1 : land(phase(t, 0, 0.36))
-        let w = min(size.width * 0.80, size.height * 1.05), photoH = w * 0.62, barH = w * 0.15
+        let w = min(size.width * 0.80, size.height * 0.94), photoH = w * 0.62, barH = w * 0.15
         let left = (size.width - w) / 2
         let top = mix(size.height * 0.5 - (photoH + barH) / 2, size.height * 0.03, easeInOut(phase(t, 0.42, 0.8)))
         let radius = w * 0.035

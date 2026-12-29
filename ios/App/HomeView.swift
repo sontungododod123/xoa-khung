@@ -19,7 +19,7 @@ struct HomeView: View {
                 layout {
                     VStack(alignment: .leading, spacing: 6) {
                         CutIllustration(start: model.opened, time: time)
-                            .frame(height: short ? 150 : min(310, max(150, box.size.height * 0.40))).frame(maxWidth: 380).frame(maxWidth: .infinity)
+                            .frame(height: short ? 124 : min(310, max(150, box.size.height * 0.40))).frame(maxWidth: 380).frame(maxWidth: .infinity)
                             .appear(0, model.opened)
                         Text(time.greeting).font(.serif(.largeTitle)).foregroundStyle(Color.ink).appear(2, model.opened)
                         Text("Đưa ảnh có khung vào, nhận lại đúng tấm ảnh gốc bên trong.").foregroundStyle(Color.soft).lineSpacing(2).appear(3, model.opened)
@@ -51,7 +51,7 @@ struct HomeView: View {
             Text("Xóa Khung").font(.serif(.title2)).foregroundStyle(Color.ink)
             Spacer()
             Button { model.path.append(.settings) } label: {
-                Image(systemName: "gearshape").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink).frame(width: 44, height: 44).glass(.circle, interactive: true)
+                Image(systemName: "gearshape").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink).frame(width: 44, height: 44).glass(.circle, interactive: thu == 20).contentShape(.circle)
             }
             .buttonStyle(.press(0.9)).accessibilityLabel("Cài đặt")
         }
@@ -78,9 +78,12 @@ struct HomeView: View {
 
     /// Khung chọn ảnh ở đáy màn hình: vùng chạm chính của cả ứng dụng.
     private var composer: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Chọn ảnh cần xóa khung").foregroundStyle(Color.soft)
+        // Xoay ngang thì gộp thành một hàng, không thì che mất nửa trang chủ.
+        let short = height == .compact, title = Text("Chọn ảnh cần xóa khung").foregroundStyle(Color.soft)
+        return VStack(alignment: .leading, spacing: 16) {
+            if !short { title }
             HStack(spacing: 8) {
+                if short { title.padding(.trailing, 8) }
                 chip("Thư viện", "photo.on.rectangle") { photos = true }
                 chip("Tệp", "folder") { files = true }
                 Spacer()
@@ -88,7 +91,7 @@ struct HomeView: View {
                     .symbolEffect(.bounce, value: photos).frame(width: 48, height: 48).background(Color.clay, in: .circle)
             }
         }
-        .padding(.leading, 20).padding(.trailing, 12).padding(.top, 18).padding(.bottom, 12)
+        .padding(.leading, 20).padding(.trailing, 12).padding(.top, short ? 10 : 18).padding(.bottom, short ? 10 : 12)
         .glass(.rect(cornerRadius: 30), interactive: true)
         .contentShape(.rect(cornerRadius: 30))
         .onTapGesture { photos = true }
@@ -99,7 +102,7 @@ struct HomeView: View {
 
     private func chip(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(label, systemImage: icon).font(.subheadline.weight(.medium)).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 44).background(Color.tray, in: .capsule)
+            Label(label, systemImage: icon).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 44).background(Color.tray, in: .capsule)
         }.buttonStyle(.press(0.94))
     }
 }

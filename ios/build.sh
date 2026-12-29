@@ -23,10 +23,18 @@ test)
   xcrun simctl addmedia "$phone" out/photos/*
   xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/XoaKhung.app
   xcrun simctl privacy "$phone" grant photos com.xoakhung.app
+  # TẠM
+  mkdir -p out/thu; tcc() { sqlite3 ~/Library/Developer/CoreSimulator/Devices/$phone/data/Library/TCC/TCC.db 'select service,client,auth_value from access' | sed 's/^/XK| quyen /'; }; tcc || true
+  for n in 1 2 3 4 5 6 7 0 1; do
+    pid=$(xcrun simctl launch "$phone" com.xoakhung.app -welcomed NO -thu $n | grep -oE '[0-9]+$'); sleep 9
+    a=$(ps -o time= -p $pid); sleep 4; b=$(ps -o time= -p $pid); echo "XK| gioi thieu thu=$n CPU $a -> $b"
+    xcrun simctl io "$phone" screenshot "out/thu/$n.png" >/dev/null 2>&1; xcrun simctl terminate "$phone" com.xoakhung.app
+  done
   xcrun simctl io "$phone" recordVideo --codec h264 --force out/film.mp4 >/dev/null 2>&1 & film=$!
   failed=0
   app -destination "id=$phone" -derivedDataPath build -resultBundlePath out/result.xcresult CODE_SIGN_IDENTITY=- test-without-building > out/test.log 2>&1 || failed=1
   kill -INT $film; wait $film || true
+  tcc || true # TẠM
   grep -E "error:|Test Case .*(passed|failed)|XoaKhung:|XK\|" out/test.log | head -80 || true
   xcrun xcresulttool export attachments --path out/result.xcresult --output-path out/shots || true
   rm -rf out/result.xcresult out/make-photos
