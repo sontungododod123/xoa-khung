@@ -18,8 +18,8 @@ test)
   (xcrun simctl boot "$phone" && xcrun simctl bootstatus "$phone" >/dev/null) & boot=$!
   xcodegen generate -q
   mkdir -p out/photos && swiftc -O Tests/make-photos.swift -o out/make-photos && out/make-photos out/photos
-  app -destination "id=$phone" -derivedDataPath build CODE_SIGN_IDENTITY=- -quiet build-for-testing
-  wait $boot
+  app -destination 'generic/platform=iOS Simulator' -derivedDataPath build CODE_SIGN_IDENTITY=- -quiet build-for-testing
+  wait $boot || xcrun simctl bootstatus "$phone" -b
   xcrun simctl addmedia "$phone" out/photos/*
   xcrun simctl install "$phone" build/Build/Products/Debug-iphonesimulator/XoaKhung.app
   xcrun simctl privacy "$phone" grant photos com.xoakhung.app
