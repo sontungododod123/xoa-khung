@@ -219,7 +219,52 @@ enum PhotoLibrary {
     static var canRead: Bool { access == .authorized || access == .limited }
     private static let album = "Xóa Khung"
 
+    private static let known = NSCache<NSString, PHAsset>()
+
     static func asset(_ id: String) -> PHAsset? { PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject }
+
+    /// Ảnh nhỏ để hiện trên màn hình: bản mờ tới trước, bản nét tới sau.
+    static func thumbnails(_ id: String, _ side: CGFloat) -> AsyncStream<UIImage> {
+        AsyncStream { feed in
+            guard canRead, let asset = known.object(forKey: id as NSString) ?? asset(id) else { feed.finish(); return }
+            known.setObject(asset, forKey: id as NSString)
+            let options = PHImageRequestOptions()
+            options.deliveryMode = .opportunistic
+            options.resizeMode = .fast
+            options.isNetworkAccessAllowed = true
+            let request = PHCachingImageManager.default().requestImage(for: asset, targetSize: CGSize(width: side, height: side), contentMode: .aspectFill, options: options) { image, info in
+                if let image { feed.yield(image) }
+                if info?[PHImageResultIsDegradedKey] as? Bool != true { feed.finish() }
+            }
+            feed.onTermination = { _ in PHCachingImageManager.default().cancelImageRequest(request) }
+        }
+    }
+
+    /// Vài ảnh sạch vừa lưu.
+    static func recent() -> [String] {
+        guard access == .authorized, let album = collection() else { return [] }
+        let options = PHFetchOptions()
+        options.sortDescriptors = [NSSortDescriptor(key: "modificationDate", ascending: false)]
+        options.fetchLimit = 12
+        var ids: [String] = []
+        PHAsset.fetchAssets(in: album, options: options).enumerateObjects { asset, _, _ in ids.append(asset.localIdentifier) }
+        return ids
+    }
+
+    /// Chép ảnh ra tệp tạm để chia sẻ hoặc xem.
+    static func export(_ ids: [String]) async -> [URL] {
+        var urls: [URL] = []
+        let folder = FileManager.default.temporaryDirectory.appending(path: "gui")
+        try? FileManager.default.removeItem(at: folder)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for id in ids {
+            guard let asset = asset(id), let data = await data(of: asset, network: true) else { continue }
+            let name = PHAssetResource.assetResources(for: asset).first?.originalFilename ?? "anh.jpg"
+            let place = folder.appending(path: urls.contains { $0.lastPathComponent == name } ? "\(urls.count)_\(name)" : name)
+            if (try? data.write(to: place)) != nil { urls.append(place) }
+        }
+        return urls
+    }
 
     /// Xin quyền ghi. Chưa cho xem thư viện thì chỉ xin quyền thêm ảnh.
     static func allowSaving() async -> Bool {
@@ -301,15 +346,16 @@ enum PhotoLibrary {
 
     private final class Created { var id = "" }
 
+    private static func collection() -> PHAssetCollection? {
+        let options = PHFetchOptions()
+        options.predicate = NSPredicate(format: "title = %@", album)
+        return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options).firstObject
+    }
+
     private static func findAlbum() async throws -> PHAssetCollection? {
-        func find() -> PHAssetCollection? {
-            let options = PHFetchOptions()
-            options.predicate = NSPredicate(format: "title = %@", album)
-            return PHAssetCollection.fetchAssetCollections(with: .album, subtype: .albumRegular, options: options).firstObject
-        }
-        if let found = find() { return found }
+        if let found = collection() { return found }
         try await PHPhotoLibrary.shared().performChanges { PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: album) }
-        return find()
+        return collection()
     }
 
     /// Chuyển vào mục Đã xóa gần đây. iOS luôn hỏi lại người dùng; false nếu người dùng không đồng ý.

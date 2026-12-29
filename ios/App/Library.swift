@@ -49,6 +49,11 @@ final class Library {
         scan()
     }
 
+    func scanIfAllowed(busy: Bool) {
+        access = PhotoLibrary.access
+        if canRead, !busy, progress == nil { scan() }
+    }
+
     /// Xem các ảnh chưa xem lần nào. Đang quét thì chờ rồi chỉ xem phần còn lại.
     func scan() {
         let before = running

@@ -81,10 +81,18 @@ final class ImageFile {
         ] as CFDictionary)
     }
 
-    private lazy var full = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+    private var full: CGImage?
+    private let lock = NSLock()
+
+    private func original() -> CGImage? {
+        lock.withLock {
+            if full == nil { full = CGImageSourceCreateImageAtIndex(source, index, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary) }
+            return full
+        }
+    }
 
     /// Một vùng của ảnh gốc, tọa độ tính trên ảnh đã xoay đúng chiều.
-    func region(_ display: CGRect) -> CGImage? { full?.cropping(to: toStored(display, orientation, width, height))?.upright(orientation) }
+    func region(_ display: CGRect) -> CGImage? { original()?.cropping(to: toStored(display, orientation, width, height))?.upright(orientation) }
 
     /// Cho lõi đọc từng vùng. Ảnh gốc chỉ được giải nén khi lõi cần tới.
     var reader: (KotlinInt, KotlinInt, KotlinInt, KotlinInt) -> Raster {
@@ -95,7 +103,7 @@ final class ImageFile {
     }
 
     /// Bỏ bản giải nén để trả bộ nhớ.
-    func rest() { full = nil }
+    func rest() { lock.withLock { full = nil } }
 }
 
 private func blank(_ w: Int, _ h: Int) -> Raster { Engine.shared.raster(width: Int32(w), height: Int32(h), bgra: Data(count: w * h * 4)) }

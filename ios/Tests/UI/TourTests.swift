@@ -1,0 +1,94 @@
+import XCTest
+
+/// Đi hết app như người dùng thật và chụp từng màn hình.
+final class TourTests: XCTestCase {
+    private var app: XCUIApplication!
+    private var shots = 0
+
+    override func setUp() { continueAfterFailure = false }
+
+    private func launch(_ arguments: [String] = [], style: XCUIDevice.Appearance = .light) {
+        XCUIDevice.shared.appearance = style
+        app = XCUIApplication()
+        app.launchArguments = arguments
+        app.launch()
+    }
+    private func shot(_ name: String) {
+        shots += 1
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = String(format: "%02d-%@", shots, name)
+        picture.lifetime = .keepAlways
+        add(picture)
+    }
+    private func tap(_ label: String, wait: TimeInterval = 10) {
+        let button = app.buttons[label].firstMatch
+        XCTAssert(button.waitForExistence(timeout: wait), "không thấy nút \(label)")
+        button.tap()
+    }
+
+    func test1LanDauMoApp() {
+        launch(["-welcomed", "NO"])
+        sleep(4); shot("gioi-thieu-1")
+        tap("Tiếp tục"); sleep(2); shot("gioi-thieu-2")
+        tap("Tiếp tục"); sleep(3); shot("gioi-thieu-3")
+        tap("Bắt đầu"); sleep(4); shot("trang-chu")
+        XCTAssert(app.buttons["Cài đặt"].exists)
+    }
+
+    func test2QuetSuaLuu() {
+        launch(["-welcomed", "YES"])
+        let card = app.buttons.containing(NSPredicate(format: "label CONTAINS 'ảnh còn khung'")).firstMatch
+        XCTAssert(card.waitForExistence(timeout: 60)); sleep(3); shot("trang-chu-da-quet")
+        card.tap(); sleep(3); shot("luoi-anh")
+
+        app.buttons["Xem và chỉnh ảnh này"].firstMatch.tap(); sleep(1); shot("mo-anh"); sleep(3); shot("da-cat")
+        app.images["Ảnh sau khi xóa khung"].firstMatch.press(forDuration: 1.2)
+        tap("Xem ảnh gốc"); sleep(1); shot("anh-goc"); tap("Xem ảnh đã xóa khung")
+        tap("Chỉnh tay"); sleep(1); shot("chinh-tay")
+        for _ in 0..<3 { app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Thêm 1 pixel'")).firstMatch.tap() }
+        shot("chinh-them-3px")
+        let stage = app.images["Ảnh gốc còn khung"].firstMatch.frame
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        shot("truoc-khi-keo")
+        origin.withOffset(CGVector(dx: stage.midX, dy: stage.maxY - stage.height * 0.12)).press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: stage.midX, dy: stage.midY + 40)))
+        sleep(1); shot("da-keo")
+        tap("Tự tìm lại"); sleep(1); tap("Xong"); sleep(1)
+        app.images["Ảnh sau khi xóa khung"].firstMatch.doubleTap(); sleep(1); shot("phong-to")
+        app.images["Ảnh sau khi xóa khung"].firstMatch.doubleTap(); sleep(1)
+        tap("Lưu ảnh"); sleep(1)
+        XCTAssert(app.staticTexts["Đã lưu 1 ảnh"].waitForExistence(timeout: 30)); sleep(1); shot("da-luu-1"); sleep(2)
+        tap("Xong"); sleep(2); shot("ve-luoi")
+
+        let all = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Xóa khung' AND label ENDSWITH 'ảnh'")).firstMatch
+        XCTAssert(all.waitForExistence(timeout: 10)); all.tap()
+        sleep(1); shot("dang-luu")
+        XCTAssert(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Đã lưu'")).firstMatch.waitForExistence(timeout: 120)); sleep(2); shot("da-luu-het")
+        tap("Xong"); sleep(2); shot("het-anh-khung")
+        app.navigationBars.buttons.firstMatch.tap(); sleep(3); shot("trang-chu-sau-luu")
+        tap("Mở ảnh đã lưu"); sleep(3); shot("xem-anh-da-luu")
+    }
+
+    func test3CaiDatVaNenToi() {
+        launch(["-welcomed", "YES"], style: .dark)
+        sleep(4); shot("toi-trang-chu")
+        tap("Cài đặt"); sleep(1); shot("toi-cai-dat")
+        app.swipeUp(); sleep(1); shot("toi-cai-dat-duoi")
+        app.swipeDown(); sleep(1)
+        app.buttons["Sáng"].firstMatch.tap(); usleep(250_000); shot("doi-sang"); sleep(1); shot("cai-dat-sang")
+        app.buttons["Theo máy"].firstMatch.tap(); sleep(1)
+    }
+
+    func test4ChonAnhBangTay() {
+        launch(["-welcomed", "YES"])
+        sleep(3); tap("Thư viện"); sleep(4); shot("bang-chon-anh")
+    }
+
+    func test5ChuToVaNgang() {
+        launch(["-welcomed", "YES", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        sleep(4); shot("chu-to")
+        app.terminate()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        launch(["-welcomed", "YES"]); sleep(4); shot("ngang")
+        XCUIDevice.shared.orientation = .portrait
+    }
+}
