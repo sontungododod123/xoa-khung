@@ -12,32 +12,41 @@ struct SaveOverlay: View {
             if let state = saver.state, !saver.hidden {
                 Color.black.opacity(0.45).ignoresSafeArea().transition(.opacity)
                     .onTapGesture { model.finishSaving() }.accessibilityHidden(true)
-                VStack(spacing: 0) {
-                    if height != .compact {
-                        ZStack {
-                            switch state {
-                            case .running(let r): if r.total > 3 { CutLoop(latest: r.latest) } else { Ring(value: (Double(r.done) + 0.4) / Double(r.total)) }
-                            case .done(let d): if d.prints.isEmpty { Image(systemName: d.stopped ? "pause.circle" : "exclamationmark.circle").font(.system(size: 60, weight: .light)).foregroundStyle(Color.clay) } else { Finale(prints: d.prints) }
-                            }
-                        }.transition(.scale(0.85).combined(with: .opacity)).padding(.bottom, 18)
-                    }
-                    switch state {
-                    case .running(let r): running(r)
-                    case .done(let d): done(d)
-                    }
-                }
-                .padding(28).frame(maxWidth: 380)
-                .background(Color.paper, in: .rect(cornerRadius: 34))
-                .shadow(color: .black.opacity(0.18), radius: 30, y: 12)
-                .padding(24)
-                .accessibilityAddTraits(.isModal)
-                .transition(.asymmetric(insertion: .scale(0.84).combined(with: .opacity).combined(with: .offset(y: 60)), removal: .scale(0.9).combined(with: .opacity).combined(with: .offset(y: 90))))
+                card(state).transition(.asymmetric(insertion: moved(0.84, 60), removal: moved(0.9, 90)))
                 if let d = saver.done, !d.saved.isEmpty { Confetti().ignoresSafeArea().allowsHitTesting(false) }
             }
         }
         .animation(.spring(duration: 0.45, bounce: 0.24), value: saver.hidden)
         .sensoryFeedback(.success, trigger: saver.done?.saved.count) { _, now in (now ?? 0) > 0 }
         .sheet(item: $shared) { ShareSheet(urls: $0.urls).presentationDetents([.medium, .large]).ignoresSafeArea() }
+    }
+
+    private func moved(_ scale: CGFloat, _ y: CGFloat) -> AnyTransition { .scale(scale: scale).combined(with: .opacity).combined(with: .offset(y: y)) }
+
+    private func card(_ state: Saver.State) -> some View {
+        VStack(spacing: 0) {
+            if height != .compact { ZStack { picture(state) }.transition(.scale(0.85).combined(with: .opacity)).padding(.bottom, 18) }
+            switch state {
+            case .running(let r): running(r)
+            case .done(let d): done(d)
+            }
+        }
+        .padding(28).frame(maxWidth: 380)
+        .background(Color.paper, in: .rect(cornerRadius: 34))
+        .shadow(color: .black.opacity(0.18), radius: 30, y: 12)
+        .padding(24)
+        .accessibilityAddTraits(.isModal)
+    }
+
+    @ViewBuilder private func picture(_ state: Saver.State) -> some View {
+        switch state {
+        case .running(let r):
+            if r.total > 3 { CutLoop(latest: r.latest) } else { Ring(value: (Double(r.done) + 0.4) / Double(r.total)) }
+        case .done(let d):
+            if d.prints.isEmpty {
+                Image(systemName: d.stopped ? "pause.circle" : "exclamationmark.circle").font(.system(size: 60, weight: .light)).foregroundStyle(Color.clay)
+            } else { Finale(prints: d.prints) }
+        }
     }
 
     @ViewBuilder private func running(_ r: Saver.Running) -> some View {
