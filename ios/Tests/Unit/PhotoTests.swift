@@ -94,6 +94,32 @@ final class PhotoTests: XCTestCase {
         XCTAssertEqual(PhotoLibrary.recent().first, saved.id)
     }
 
+    func testThuGhi() async throws { // TẠM
+        func parts(_ d: Data) -> [(Int, Int, Int)] {
+            let b = [UInt8](d); var i = 2, all: [(Int, Int, Int)] = []
+            while i + 4 < b.count, b[i] == 0xFF { let n = Int(b[i + 2]) << 8 | Int(b[i + 3]); all.append((Int(b[i + 1]), i, n)); if b[i + 1] == 0xDA { break }; i += 2 + n }
+            return all
+        }
+        func show(_ d: Data) -> String { parts(d).map { String(format: "%02X@%d+%d", $0.0, $0.1, $0.2) }.joined(separator: " ") }
+        let photo = try await open("trang"), made = try photo.encode(photo.detected, .auto, keepMetadata: true).data
+        print("XK| goc \(made.count) ngay \(String(describing: photo.date)) | \(show(made))")
+        for (name, date) in [("khong ngay", nil), ("dung ngay", photo.date), ("lech 1 gio", photo.date?.addingTimeInterval(3600))] as [(String, Date?)] {
+            final class Box { var id = "" }; let box = Box()
+            try await PHPhotoLibrary.shared().performChanges {
+                let r = PHAssetCreationRequest.forAsset(), o = PHAssetResourceCreationOptions()
+                o.uniformTypeIdentifier = "public.jpeg"
+                r.addResource(with: .photo, data: made, options: o)
+                if let date { r.creationDate = date }
+                box.id = r.placeholderForCreatedAsset!.localIdentifier
+            }
+            let asset = PhotoLibrary.asset(box.id)!, got = await PhotoLibrary.data(of: asset, network: false)!
+            let tail = zip(made.reversed(), got.reversed()).prefix { $0 == $1 }.count
+            print("XK| \(name): \(got.count) ngay \(String(describing: asset.creationDate)) cuoi giong \(tail) | \(show(got))")
+            if got != made { print("XK| \(name) dau: " + String(decoding: got.prefix(2600).map { $0 >= 32 && $0 < 127 ? $0 : 46 }, as: UTF8.self)); print("XK| goc dau: " + String(decoding: made.prefix(2600).map { $0 >= 32 && $0 < 127 ? $0 : 46 }, as: UTF8.self)) }
+            print("XK| tep: " + PHAssetResource.assetResources(for: asset).map { "\($0.type.rawValue) \($0.originalFilename)" }.joined(separator: ", "))
+        }
+    }
+
     /// Cài qua Sideloadly thì mã app khác với mã ghi trong BGTaskScheduler: phải báo không được chứ không làm sập app.
     func testNgoaiLeKhongLamSapApp() {
         XCTAssertNotNil(XKGuard { NSException(name: .genericException, reason: "thử").raise() })

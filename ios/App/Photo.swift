@@ -65,7 +65,9 @@ final class Photo {
         file.rest()
         let jpeg = file.type == .jpeg ? Engine.shared.jpeg(file: file.data) : nil
         self.file = file; self.inbox = inbox; self.source = source
-        (name, date, location, original) = (facts.name, facts.date ?? file.takenAt, facts.location, facts.original)
+        (name, location, original) = (facts.name, facts.location, facts.original)
+        // Ngày của ảnh trong thư viện là do người dùng thấy và sửa được; ngày của tệp rời chỉ là ngày chép tệp.
+        date = facts.original == nil ? file.takenAt ?? facts.date : facts.date
         hasVideo = facts.isLive || jpeg?.hasVideo == true
         hasHDR = jpeg?.hasGainMap == true || file.hasGainMap
         sure = frame.sure
@@ -186,9 +188,11 @@ final class Photo {
 
 private extension ImageFile {
     var takenAt: Date? {
-        guard let text = (properties[kCGImagePropertyExifDictionary] as? [CFString: Any])?[kCGImagePropertyExifDateTimeOriginal] as? String else { return nil }
+        guard let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any], let text = exif[kCGImagePropertyExifDateTimeOriginal] as? String else { return nil }
         let form = DateFormatter()
         form.locale = Locale(identifier: "en_US_POSIX")
+        form.dateFormat = "yyyy:MM:dd HH:mm:ssXXXXX"
+        if let zone = exif[kCGImagePropertyExifOffsetTimeOriginal] as? String, let date = form.date(from: text + zone) { return date }
         form.dateFormat = "yyyy:MM:dd HH:mm:ss"
         return form.date(from: text)
     }

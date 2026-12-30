@@ -93,8 +93,8 @@ final class TourTests: XCTestCase {
     func test4ChonAnhBangTay() {
         launch(["-welcomed", "YES"])
         sleep(3); tap("Thư viện"); sleep(12); shot("bang-chon-anh")
-        // Bảng chọn ảnh là của hệ thống nên chạm theo vị trí: hai ô đầu rồi dấu tích.
-        for (x, y) in [(0.17, 0.28), (0.5, 0.28), (0.893, 0.123)] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); sleep(1) }
+        // Bảng chọn ảnh là của hệ thống nên chạm theo vị trí: hai ảnh có khung rồi dấu tích.
+        for (x, y) in [(0.83, 0.28), (0.5, 0.44), (0.904, 0.165)] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); sleep(1) }
         XCTAssert(app.navigationBars["Ảnh 1 trên 2"].waitForExistence(timeout: 20)); sleep(4); shot("hai-anh")
         app.images["Ảnh sau khi xóa khung"].firstMatch.swipeLeft()
         XCTAssert(app.navigationBars["Ảnh 2 trên 2"].waitForExistence(timeout: 5)); sleep(3); shot("lat-anh")
