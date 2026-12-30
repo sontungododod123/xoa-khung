@@ -53,23 +53,25 @@ struct EditorView: View {
     }
 
     private var stage: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 0) {
-                ForEach(model.items) { item in
-                    let here = item.id == model.item?.id
-                    Group {
-                        if let photo = item.photo {
-                            PhotoStage(model: model, item: item, photo: photo, active: here, adjusting: adjusting && here, original: original && here, side: $side, zoomed: $zoomed)
-                        } else if item.failed {
-                            ContentUnavailableView("Không đọc được ảnh này", systemImage: "photo.badge.exclamationmark", description: Text("Tệp có thể bị hỏng hoặc không phải ảnh."))
-                        } else { Opening(source: item.source) }
+        GeometryReader { box in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(model.items) { item in
+                        let here = item.id == model.item?.id
+                        Group {
+                            if let photo = item.photo {
+                                PhotoStage(model: model, item: item, photo: photo, active: here, adjusting: adjusting && here, original: original && here, side: $side, zoomed: $zoomed)
+                            } else if item.failed {
+                                ContentUnavailableView("Không đọc được ảnh này", systemImage: "photo.badge.exclamationmark", description: Text("Tệp có thể bị hỏng hoặc không phải ảnh."))
+                            } else { Opening(source: item.source) }
+                        }
+                        .frame(width: box.size.width, height: box.size.height)
                     }
-                    .containerRelativeFrame([.horizontal, .vertical])
-                }
-            }.scrollTargetLayout()
+                }.scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging).scrollPosition(id: $model.current).scrollIndicators(.hidden)
+            .scrollDisabled(adjusting || zoomed || model.items.count < 2)
         }
-        .scrollTargetBehavior(.paging).scrollPosition(id: $model.current).scrollIndicators(.hidden)
-        .scrollDisabled(adjusting || zoomed || model.items.count < 2)
         .overlay(alignment: .bottom) { HoldHint(model: model, allowed: !adjusting && model.item?.revealed == true && model.item?.usable == true) }
         .clipped()
     }

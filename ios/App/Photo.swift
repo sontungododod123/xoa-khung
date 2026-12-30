@@ -302,14 +302,15 @@ enum PhotoLibrary {
         }
     }
 
-    /// Dữ liệu nguyên bản của ảnh. `network`: cho tải từ iCloud nếu máy không giữ bản gốc.
+    /// Đúng tệp nằm trong thư viện, bản đã sửa nếu có; PHImageManager thì viết lại phần thông tin ảnh. `network`: cho tải từ iCloud nếu máy không giữ bản gốc.
     static func data(of asset: PHAsset, network: Bool) async -> Data? {
-        let options = PHImageRequestOptions()
+        let files = PHAssetResource.assetResources(for: asset)
+        guard let file = files.first(where: { $0.type == .fullSizePhoto }) ?? files.first(where: { $0.type == .photo }) else { return nil }
+        let options = PHAssetResourceRequestOptions()
         options.isNetworkAccessAllowed = network
-        options.deliveryMode = .highQualityFormat
-        options.version = .current
+        let all = NSMutableData()
         return await withCheckedContinuation { done in
-            PHImageManager.default().requestImageDataAndOrientation(for: asset, options: options) { data, _, _, _ in done.resume(returning: data) }
+            PHAssetResourceManager.default().requestData(for: file, options: options) { all.append($0) } completionHandler: { done.resume(returning: $0 == nil ? all as Data : nil) }
         }
     }
 

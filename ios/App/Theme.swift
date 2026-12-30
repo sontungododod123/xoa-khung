@@ -36,7 +36,6 @@ extension Font {
     static func serif(_ style: TextStyle) -> Font { .system(style, design: .serif, weight: .medium) }
 }
 
-let thu = UserDefaults.standard.integer(forKey: "thu") // TẠM
 
 enum ThemeMode: Int, CaseIterable {
     case system, light, dark

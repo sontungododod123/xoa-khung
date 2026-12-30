@@ -23,7 +23,7 @@ struct ScanView: View {
                 if library.scanned, library.progress == nil {
                     Notice(title: library.access == .limited ? "Chưa thấy ảnh nào có khung" : "Không còn ảnh nào có khung", detail: "Nếu app bỏ sót tấm nào, bạn chọn tay tấm đó.", action: "Chọn ảnh", clean: true, more: banners) { photos = true }
                 } else {
-                    VStack(spacing: 28) { Searching(running: true); status }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    VStack(spacing: 28) { Searching(running: true); status(.center) }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             } else { grid }
         }
@@ -53,14 +53,14 @@ struct ScanView: View {
         .background { if limited { LimitedPicker(shown: $limited) { library.scan() } } }
     }
 
-    private var status: some View {
-        VStack(alignment: .leading, spacing: 10) {
+    private func status(_ side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 10) {
             let p = library.progress
             let text = p.map { "Đã xem \($0.done.pretty) trên \($0.total.pretty) ảnh, thấy \(library.framed.count.pretty) ảnh có khung" } ?? (library.framed.isEmpty ? "Đang tìm ảnh có khung" : "Phần tô màu sẽ bị cắt. Bấm để bỏ chọn ảnh.")
             Text(text).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit().rolling(text)
             if let p { WaveProgress(value: Double(p.done) / Double(p.total)).transition(.opacity) }
         }
-        .frame(maxWidth: .infinity, alignment: .leading).animation(.settle, value: library.progress == nil)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .center)).animation(.settle, value: library.progress == nil)
     }
 
     private var banners: AnyView {
@@ -83,7 +83,7 @@ struct ScanView: View {
             let width = (box.size.width - 32 - gap * CGFloat(count - 1)) / CGFloat(count)
             ScrollView {
                 VStack(spacing: 12) {
-                    status.padding(.horizontal, 8)
+                    status(.leading).padding(.horizontal, 8)
                     banners
                     HStack(alignment: .top, spacing: gap) {
                         ForEach(Array(columns(count).enumerated()), id: \.offset) { c, column in

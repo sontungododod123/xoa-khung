@@ -57,9 +57,13 @@ final class TourTests: XCTestCase {
         shot("chinh-them-3px")
         let stage = app.images["Ảnh gốc còn khung"].firstMatch.frame
         let origin = app.coordinate(withNormalizedOffset: .zero)
-        shot("truoc-khi-keo")
-        origin.withOffset(CGVector(dx: stage.midX, dy: stage.maxY - stage.height * 0.12)).press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: stage.midX, dy: stage.midY + 40)))
+        // Tính chỗ tay nắm cạnh dưới từ số ghi trên màn hình ("Cắt 179 px phía dưới, Ảnh lưu ra 2048 × 1533"); ảnh cách mép khung vẽ 32 điểm.
+        let summary = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Cắt ' AND label CONTAINS 'Ảnh lưu ra'")).firstMatch, before = summary.label
+        let n = before.split { !$0.isNumber }.compactMap { Double($0) }, cut = n[0], wide = n[1], tall = n[2] + cut
+        let scale = min((stage.width - 64) / wide, (stage.height - 64) / tall)
+        origin.withOffset(CGVector(dx: stage.midX, dy: stage.midY + (tall / 2 - cut) * scale)).press(forDuration: 0.1, thenDragTo: origin.withOffset(CGVector(dx: stage.midX, dy: stage.midY + 40)))
         sleep(1); shot("da-keo")
+        XCTAssertNotEqual(summary.label, before, "kéo cạnh phải đổi số pixel cắt")
         tap("Tự tìm lại"); sleep(1); tap("Xong"); sleep(1)
         app.images["Ảnh sau khi xóa khung"].firstMatch.doubleTap(); sleep(1); shot("phong-to")
         app.images["Ảnh sau khi xóa khung"].firstMatch.doubleTap(); sleep(1)
@@ -86,18 +90,14 @@ final class TourTests: XCTestCase {
         app.buttons["Theo máy"].firstMatch.tap(); sleep(1)
     }
 
-    func test6ThuNutCaiDat() { // TẠM
-        for n in ["0", "20"] {
-            launch(["-welcomed", "YES", "-thu", n]); sleep(3)
-            app.buttons["Cài đặt"].firstMatch.tap(); sleep(2)
-            print("XK| nut cai dat thu=\(n) mo duoc=\(app.navigationBars["Cài đặt"].exists)")
-            app.terminate()
-        }
-    }
-
     func test4ChonAnhBangTay() {
         launch(["-welcomed", "YES"])
-        sleep(3); tap("Thư viện"); sleep(4); shot("bang-chon-anh")
+        sleep(3); tap("Thư viện"); sleep(12); shot("bang-chon-anh")
+        // Bảng chọn ảnh là của hệ thống nên chạm theo vị trí: hai ô đầu rồi dấu tích.
+        for (x, y) in [(0.17, 0.28), (0.5, 0.28), (0.893, 0.123)] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); sleep(1) }
+        XCTAssert(app.navigationBars["Ảnh 1 trên 2"].waitForExistence(timeout: 20)); sleep(4); shot("hai-anh")
+        app.images["Ảnh sau khi xóa khung"].firstMatch.swipeLeft()
+        XCTAssert(app.navigationBars["Ảnh 2 trên 2"].waitForExistence(timeout: 5)); sleep(3); shot("lat-anh")
     }
 
     func test5ChuToVaNgang() {

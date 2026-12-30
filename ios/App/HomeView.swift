@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var time = Daytime.now
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.scenePhase) private var scene
+    @Environment(\.dynamicTypeSize) private var letters
 
     var body: some View {
         GeometryReader { box in
@@ -51,7 +52,7 @@ struct HomeView: View {
             Text("Xóa Khung").font(.serif(.title2)).foregroundStyle(Color.ink)
             Spacer()
             Button { model.path.append(.settings) } label: {
-                Image(systemName: "gearshape").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink).frame(width: 44, height: 44).glass(.circle, interactive: thu == 20).contentShape(.circle)
+                Image(systemName: "gearshape").font(.system(size: 19, weight: .medium)).foregroundStyle(Color.ink).frame(width: 44, height: 44).glass(.circle).contentShape(.circle)
             }
             .buttonStyle(.press(0.9)).accessibilityLabel("Cài đặt")
         }
@@ -92,6 +93,7 @@ struct HomeView: View {
             }
         }
         .padding(.leading, 20).padding(.trailing, 12).padding(.top, short ? 10 : 18).padding(.bottom, short ? 10 : 12)
+        .overlay { RoundedRectangle(cornerRadius: 30).stroke(Color.line, lineWidth: 1).allowsHitTesting(false) }
         .glass(.rect(cornerRadius: 30), interactive: true)
         .contentShape(.rect(cornerRadius: 30))
         .onTapGesture { photos = true }
@@ -102,7 +104,8 @@ struct HomeView: View {
 
     private func chip(_ label: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(label, systemImage: icon).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 44).background(Color.tray, in: .capsule)
+            // Chữ cỡ lớn thì bỏ biểu tượng để tên nút không bị cụt.
+            Group { if letters.isAccessibilitySize { Text(label) } else { Label(label, systemImage: icon) } }.font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Color.ink).padding(.horizontal, 14).frame(minHeight: 44).background(Color.tray, in: .capsule)
         }.buttonStyle(.press(0.94))
     }
 }
