@@ -25,6 +25,15 @@ final class TourTests: XCTestCase {
         button.tap()
     }
 
+    /// Chỗ đó trên màn hình còn trắng: bảng chọn ảnh của hệ thống không cho bài thử đọc nội dung nên phải nhìn màu.
+    private func blank(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        let screen = XCUIScreen.main.screenshot().image.cgImage!
+        var dot = [UInt8](repeating: 0, count: 4)
+        let c = CGContext(data: &dot, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        c.draw(screen.cropping(to: CGRect(x: CGFloat(screen.width) * x, y: CGFloat(screen.height) * y, width: 1, height: 1))!, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return dot[0] > 235 && dot[1] > 235 && dot[2] > 235
+    }
+
     func test1LanDauMoApp() {
         launch(["-welcomed", "NO"])
         sleep(4); shot("gioi-thieu-1")
@@ -92,7 +101,9 @@ final class TourTests: XCTestCase {
 
     func test4ChonAnhBangTay() {
         launch(["-welcomed", "YES"])
-        sleep(3); tap("Thư viện"); sleep(12); shot("bang-chon-anh")
+        sleep(3); tap("Thư viện")
+        for _ in 0..<60 where blank(0.83, 0.28) { sleep(1) }
+        sleep(2); shot("bang-chon-anh")
         // Bảng chọn ảnh là của hệ thống nên chạm theo vị trí: hai ảnh có khung rồi dấu tích.
         for (x, y) in [(0.83, 0.28), (0.5, 0.44), (0.904, 0.165)] { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)).tap(); sleep(1) }
         XCTAssert(app.navigationBars["Ảnh 1 trên 2"].waitForExistence(timeout: 20)); sleep(4); shot("hai-anh")
