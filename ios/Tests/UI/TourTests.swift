@@ -72,11 +72,15 @@ final class TourTests: XCTestCase {
         drag((0.5, 0.7), (0.5, 0.4)); sleep(1); shot("cuon-luoi")
         XCTAssertEqual(all.label, full, "cuộn dọc không được đổi lựa chọn")
         drag((0.5, 0.4), (0.5, 0.75)); sleep(2)
-        app.scrollViews.firstMatch.pinch(withScale: 1.8, velocity: 2); sleep(1); shot("luoi-to")
-        app.scrollViews.firstMatch.pinch(withScale: 0.6, velocity: -2); sleep(1); shot("luoi-nho")
+        let tile = app.buttons.matching(identifier: "Ảnh có khung").element(boundBy: 3), wide = tile.frame.width
+        tile.pinch(withScale: 1.8, velocity: 2); sleep(1); shot("luoi-to")
+        let big = tile.frame.width
+        XCTAssertGreaterThan(big, wide * 1.2, "xòe hai ngón thì ảnh phải to ra")
+        tile.pinch(withScale: 0.5, velocity: -2); sleep(1); shot("luoi-nho")
+        XCTAssertLessThan(tile.frame.width, big * 0.8, "chụm hai ngón thì ảnh phải nhỏ lại")
         XCTAssertEqual(all.label, full, "chụm hai ngón không được đổi lựa chọn")
         app.buttons["Ảnh có khung"].firstMatch.press(forDuration: 1); sleep(1); shot("nhan-giu-xem-truoc")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap(); sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.85)).tap(); sleep(1)
 
         app.buttons["Xem và chỉnh ảnh này"].firstMatch.tap(); sleep(1); shot("mo-anh"); sleep(3); shot("da-cat")
         app.images["Ảnh sau khi xóa khung"].firstMatch.press(forDuration: 1.2)

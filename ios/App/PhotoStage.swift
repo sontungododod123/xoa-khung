@@ -313,7 +313,7 @@ private struct TouchPad: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { g === edge ? pad.grab(touch.location(in: g.view)) : true }
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g === pan ? pad.zoomed || pad.adjusting || pinch.state == .began || pinch.state == .changed : true }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { [g, other].contains(pinch) && [g, other].allSatisfy { $0 === pinch || $0 === pan || $0 === edge } }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other.view !== g.view && (g === edge || g === pinch || g === pan && (pad.zoomed || pad.adjusting)) }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other.view !== g.view && (g === edge || g === pan && (pad.zoomed || pad.adjusting)) }
 
         @objc private func onEdge() {
             let at = edge.location(in: edge.view)
