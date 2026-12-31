@@ -86,6 +86,44 @@ extension View {
     func rolling(_ text: String) -> some View { contentTransition(.numericText()).animation(.snappy, value: text) }
 }
 
+/// Kéo cả tấm theo ngón tay về phía `edge`: đủ xa hoặc đủ nhanh thì gọi `action`, chưa đủ thì bật về. Kéo ngược hướng, hoặc không có `action`, thì chỉ nhích nặng tay.
+struct Pull: ViewModifier {
+    let edge: VerticalEdge
+    /// Tấm này không biến mất sau khi kéo, nên chỉ đi theo một phần.
+    var stays = false
+    let action: (() -> Void)?
+    @State private var y: CGFloat = 0
+    @State private var armed = false
+    @State private var left = false
+    @GestureState private var touching = false
+    private var sign: CGFloat { edge == .bottom ? 1 : -1 }
+
+    func body(content: Content) -> some View {
+        content.offset(y: y)
+            .highPriorityGesture(DragGesture(minimumDistance: 12, coordinateSpace: .global)
+                .updating($touching) { _, on, _ in on = true }
+                .onChanged { drag in
+                    let d = drag.translation.height * sign, along = d > 0 && action != nil
+                    y = sign * (along ? d * (stays ? 0.4 : 1) : (d < 0 ? -1 : 1) * 26 * (1 - exp(-abs(d) / 130)))
+                    armed = along && d > 90
+                }
+                .onEnded { drag in
+                    guard let action, drag.translation.height * sign > 0, armed || drag.predictedEndTranslation.height * sign > 260 else { return }
+                    left = !stays
+                    action()
+                })
+            .onChange(of: touching) {
+                if touching { return }
+                armed = false
+                if !left { withAnimation(.bouncy2) { y = 0 }; return }
+                // Đang rời màn hình thì giữ nguyên chỗ; vì lẽ gì đó còn ở lại thì quay về.
+                Task { try? await Task.sleep(for: .seconds(0.6)); left = false; withAnimation(.bouncy2) { y = 0 } }
+            }
+            .sensoryFeedback(.impact(weight: .light), trigger: armed) { _, now in now }
+    }
+}
+extension View { func pull(_ edge: VerticalEdge, stays: Bool = false, _ action: (() -> Void)?) -> some View { modifier(Pull(edge: edge, stays: stays, action: action)) } }
+
 /// Nút chính của mỗi màn hình.
 struct BigButton: View {
     let label: String

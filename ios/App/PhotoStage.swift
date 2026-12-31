@@ -51,6 +51,9 @@ struct PhotoStage: View {
     @State private var v = StageValues()
     @State private var holding = false
     @State private var finger: CGPoint?
+    /// Cạnh thứ hai khi kéo ở góc.
+    @State private var also: Side?
+    @State private var moved = false
     @State private var from = Insets()
     @State private var click = 0
     @State private var snapped = 0
@@ -66,7 +69,7 @@ struct PhotoStage: View {
 
     var body: some View {
         GeometryReader { box in
-            StageCanvas(v: now, image: sharp ?? photo.thumbnail, photo: size, side: side, finger: finger)
+            StageCanvas(v: now, image: sharp ?? photo.thumbnail, photo: size, sides: [side, also].compactMap { $0 }, finger: finger)
                 .overlay { pad(box.size) }
         }
         .accessibilityElement().accessibilityAddTraits(.isImage).accessibilityLabel(whole ? "Ảnh gốc còn khung" : "Ảnh sau khi xóa khung")
@@ -105,25 +108,34 @@ struct PhotoStage: View {
 
     private func pad(_ box: CGSize) -> some View {
         TouchPad(adjusting: adjusting, zoomed: v.zoom > 1.01) { p in
-            guard let near = nearest(p, box) else { return false }
-            side = near
-            return true
-        } drag: { moved, at, state in
+            grab(p, box)
+        } drag: { shift, at, state in
             switch state {
-            case .began: from = item.insets
+            case .began: from = item.insets; moved = false
             case .changed:
-                if finger == nil, hypot(moved.x, moved.y) < 6 { return }
+                if finger == nil, hypot(shift.x, shift.y) < 6 { return }
                 finger = at
-                let d = switch side { case .left: moved.x; case .right: -moved.x; case .top: moved.y; case .bottom: -moved.y }
-                let value = photo.clamp(from, side, Int((CGFloat(from[side]) + d / Projection(box, size, now).scale).rounded()))
-                let last = item.insets[side], target = photo.detected[side]
-                if value == last { return }
-                if (last < target) != (value < target) || value == target { click += 1 }
-                model.adjust(item, from.with(side, value))
-            default:
-                guard finger != nil else { return }
-                finger = nil
-                Task { if await model.snap(item, side) { snapped += 1 } }
+                var next = from, clicked = false
+                for s in [side, also].compactMap({ $0 }) {
+                    var d = switch s { case .left: shift.x; case .right: -shift.x; case .top: shift.y; case .bottom: -shift.y }
+                    // Kéo ở góc: tay lệch nhẹ sang bên thì chưa tính, để khỏi cắt lẹm cạnh không định cắt.
+                    if also != nil { d = d > 0 ? max(0, d - 12) : min(0, d + 12) }
+                    let value = photo.clamp(next, s, Int((CGFloat(from[s]) + d / Projection(box, size, now).scale).rounded()))
+                    let last = item.insets[s], target = photo.detected[s]
+                    if value != last, (last < target) != (value < target) || value == target { clicked = true }
+                    next = next.with(s, value)
+                }
+                if next == item.insets { return }
+                if clicked { click += 1 }
+                if !moved { item.mark(); moved = true }
+                model.adjust(item, next)
+            case .ended:
+                let changed = [side, also].compactMap { $0 }.filter { from[$0] != item.insets[$0] }
+                (finger, also) = (nil, nil)
+                Task { for s in changed { if await model.snap(item, s) { snapped += 1 } } }
+            default: // ngón thứ hai đặt xuống để phóng to: trả vết cắt về chỗ cũ
+                (finger, also) = (nil, nil)
+                if moved { withAnimation(.settle) { item.insets = item.past.popLast() ?? from } }
             }
         } hold: { on in holding = on
         } pinch: { k, at in
@@ -131,7 +143,9 @@ struct PhotoStage: View {
             v.panX = (v.panX - c.x) * next / v.zoom + c.x
             v.panY = (v.panY - c.y) * next / v.zoom + c.y
             v.zoom = next
-        } move: { d in v.panX += d.x; v.panY += d.y
+        } move: { d in
+            let k = v.zoom > 1.01 ? 1 : 0.25 // chưa phóng to thì chỉ nhích nhẹ rồi bật về
+            v.panX += d.x * k; v.panY += d.y * k
         } rest: { speed in
             var end = v
             end.zoom = min(8, max(1, v.zoom))
@@ -148,10 +162,15 @@ struct PhotoStage: View {
         }
     }
 
-    private func nearest(_ p: CGPoint, _ box: CGSize) -> Side? {
+    /// Bắt cạnh gần ngón tay nhất; sát góc thì bắt cả hai cạnh.
+    private func grab(_ p: CGPoint, _ box: CGSize) -> Bool {
         let r = Projection(box, size, now)(Projection.keep(size, now))
-        let all: [(Side, CGFloat)] = [(.left, abs(p.x - r.minX)), (.right, abs(p.x - r.maxX)), (.top, abs(p.y - r.minY)), (.bottom, abs(p.y - r.maxY))]
-        return all.min { $0.1 < $1.1 }.flatMap { $0.1 <= 44 ? $0.0 : nil }
+        let x = min(abs(p.x - r.minX), abs(p.x - r.maxX)), y = min(abs(p.y - r.minY), abs(p.y - r.maxY))
+        if min(x, y) > 44 { return false }
+        let across: Side = x == abs(p.x - r.minX) ? .left : .right, down: Side = y == abs(p.y - r.minY) ? .top : .bottom
+        side = x < y ? across : down
+        also = max(x, y) <= 30 ? (x < y ? down : across) : nil
+        return true
     }
 }
 
@@ -159,7 +178,7 @@ private struct StageCanvas: View, Animatable {
     var v: StageValues
     let image: CGImage
     let photo: CGSize
-    let side: Side
+    let sides: [Side]
     let finger: CGPoint?
     var animatableData: StageValues { get { v } set { v = newValue } }
 
@@ -196,12 +215,12 @@ private struct StageCanvas: View, Animatable {
                 c.fill(Path(CGRect(x: all.minX, y: y - tail, width: all.width, height: tail)), with: .linearGradient(Gradient(colors: [.clay.opacity(0), .clay.opacity(0.3 * fade)]), startPoint: CGPoint(x: 0, y: y - tail), endPoint: CGPoint(x: 0, y: y)))
                 c.fill(Path(CGRect(x: all.minX, y: y - 1.25, width: all.width, height: 2.5)), with: .color(.clay.opacity(fade)))
             }
-            if v.handles > 0 { handles(c, all, edge) }
+            if v.handles > 0 { handles(c, size, all, edge) }
             if let finger { loupe(c, size, picture, view, keep, finger) }
         }
     }
 
-    private func handles(_ c: GraphicsContext, _ all: CGRect, _ edge: CGRect) {
+    private func handles(_ c: GraphicsContext, _ size: CGSize, _ all: CGRect, _ edge: CGRect) {
         var c = c
         c.opacity = min(1, max(0, v.handles))
         var shade = Path(all)
@@ -211,12 +230,18 @@ private struct StageCanvas: View, Animatable {
             let a = CGPoint(x: s == .right ? edge.maxX : edge.minX, y: s == .bottom ? edge.maxY : edge.minY)
             let b = CGPoint(x: s == .left ? edge.minX : edge.maxX, y: s == .top ? edge.minY : edge.maxY)
             func line(_ a: CGPoint, _ b: CGPoint, _ width: CGFloat, _ color: Color) { c.stroke(Path { $0.move(to: a); $0.addLine(to: b) }, with: .color(color), style: .init(lineWidth: width, lineCap: .round)) }
-            let on = s == side, half: CGFloat = on ? 20 : 15
+            let on = sides.contains(s), half: CGFloat = on ? 20 : 15
             line(a, b, on ? 2.5 : 1.5, .clay)
-            let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), dx = s.vertical ? 0 : half, dy = s.vertical ? half : 0
+            // Đang phóng to thì tay nắm nằm giữa đoạn cạnh còn thấy được.
+            let mid = CGPoint(x: middle(a.x, b.x, size.width), y: middle(a.y, b.y, size.height)), dx = s.vertical ? 0 : half, dy = s.vertical ? half : 0
             let p = CGPoint(x: mid.x - dx, y: mid.y - dy), q = CGPoint(x: mid.x + dx, y: mid.y + dy)
             line(p, q, 11, .paper); line(p, q, on ? 7 : 5, .clay)
         }
+    }
+
+    private func middle(_ a: CGFloat, _ b: CGFloat, _ room: CGFloat) -> CGFloat {
+        let from = max(a, 12), to = min(b, room - 12)
+        return from < to ? (from + to) / 2 : (a + b) / 2
     }
 
     /// Kính lúp đặt xa ngón tay, phóng to đúng chỗ cạnh đang kéo đi qua.
@@ -224,15 +249,17 @@ private struct StageCanvas: View, Animatable {
         let r: CGFloat = 62, margin: CGFloat = 14
         let center = CGPoint(x: finger.x > size.width / 2 ? r + margin : size.width - r - margin, y: finger.y > size.height / 2 ? r + margin : size.height - r - margin)
         let under = view.back(finger)
-        let at = CGPoint(x: side == .left ? keep.minX : side == .right ? keep.maxX : min(keep.maxX, max(keep.minX, under.x)),
-                         y: side == .top ? keep.minY : side == .bottom ? keep.maxY : min(keep.maxY, max(keep.minY, under.y)))
-        let k = view.scale * 7
+        let at = CGPoint(x: sides.contains(.left) ? keep.minX : sides.contains(.right) ? keep.maxX : min(keep.maxX, max(keep.minX, under.x)),
+                         y: sides.contains(.top) ? keep.minY : sides.contains(.bottom) ? keep.maxY : min(keep.maxY, max(keep.minY, under.y)))
+        let k = max(view.scale * 2, view.scale / v.zoom * 7)
         c.circle(center, r + 3, .paper)
         var glass = c
         glass.clip(to: Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)))
         glass.draw(picture, in: CGRect(x: center.x - at.x * k, y: center.y - at.y * k, width: photo.width * k, height: photo.height * k))
-        let arm = side.vertical ? CGSize(width: 1.5, height: r * 2) : CGSize(width: r * 2, height: 1.5)
-        glass.fill(Path(CGRect(x: center.x - arm.width / 2, y: center.y - arm.height / 2, width: arm.width, height: arm.height)), with: .color(.clay))
+        for side in sides {
+            let arm = side.vertical ? CGSize(width: 1.5, height: r * 2) : CGSize(width: r * 2, height: 1.5)
+            glass.fill(Path(CGRect(x: center.x - arm.width / 2, y: center.y - arm.height / 2, width: arm.width, height: arm.height)), with: .color(.clay))
+        }
         c.stroke(Path(ellipseIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)), with: .color(.clay), lineWidth: 2)
     }
 }
@@ -280,13 +307,13 @@ private struct TouchPad: UIViewRepresentable {
 
         func update(_ next: TouchPad) {
             pad = next
-            for (g, on) in [(edge, next.adjusting), (press, !next.adjusting && !next.zoomed), (pinch, !next.adjusting), (twice, !next.adjusting)] as [(UIGestureRecognizer, Bool)] where g.isEnabled != on { g.isEnabled = on }
+            for (g, on) in [(edge, next.adjusting), (press, !next.adjusting && !next.zoomed), (pinch, true), (twice, true)] as [(UIGestureRecognizer, Bool)] where g.isEnabled != on { g.isEnabled = on }
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool { g === edge ? pad.grab(touch.location(in: g.view)) : true }
-        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g === pan ? pad.zoomed || pinch.state == .began || pinch.state == .changed : true }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { [g, other].allSatisfy { $0 === pinch || $0 === pan } }
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other.view !== g.view && (g === edge || g === pan && pad.zoomed) }
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { g === pan ? pad.zoomed || pad.adjusting || pinch.state == .began || pinch.state == .changed : true }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { [g, other].contains(pinch) && [g, other].allSatisfy { $0 === pinch || $0 === pan || $0 === edge } }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other.view !== g.view && (g === edge || g === pinch || g === pan && (pad.zoomed || pad.adjusting)) }
 
         @objc private func onEdge() {
             let at = edge.location(in: edge.view)
@@ -297,6 +324,7 @@ private struct TouchPad: UIViewRepresentable {
             switch press.state { case .began: pad.hold(true); case .changed: break; default: pad.hold(false) }
         }
         @objc private func onPinch() {
+            if pinch.state == .began, edge.state == .began || edge.state == .changed { edge.isEnabled = false; edge.isEnabled = true } // thôi kéo cạnh để phóng to
             if pinch.state == .changed, pinch.numberOfTouches > 1 { pad.pinch(pinch.scale, pinch.location(in: pinch.view)); pinch.scale = 1 }
             if pinch.state == .ended || pinch.state == .cancelled { pad.rest(.zero) }
         }

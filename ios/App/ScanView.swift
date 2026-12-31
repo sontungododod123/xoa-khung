@@ -8,6 +8,11 @@ struct ScanView: View {
     @State private var photos = false
     @State private var entered = false
     @State private var limited = false
+    /// Chụm hai ngón để đổi cỡ ảnh trong lưới: -1 nhỏ hơn, 1 to hơn mức thường.
+    @AppStorage("gridZoom") private var zoom = 0
+    @State private var pinched: CGFloat = 1
+    /// Đang vuốt ngang để chọn: bắt đầu từ ảnh nào, trước đó đã bỏ chọn những ảnh nào, và lần vuốt này là chọn hay bỏ chọn.
+    @State private var sweeping: (from: String, base: Set<String>, choose: Bool)?
     private var library: Library { model.library }
     private var busy: Bool { model.saver.running != nil }
 
@@ -56,7 +61,7 @@ struct ScanView: View {
     private func status(_ side: HorizontalAlignment) -> some View {
         VStack(alignment: side, spacing: 10) {
             let p = library.progress
-            let text = p.map { "Đã xem \($0.done.pretty) trên \($0.total.pretty) ảnh, thấy \(library.framed.count.pretty) ảnh có khung" } ?? (library.framed.isEmpty ? "Đang tìm ảnh có khung" : "Phần tô màu sẽ bị cắt. Bấm để bỏ chọn ảnh.")
+            let text = p.map { "Đã xem \($0.done.pretty) trên \($0.total.pretty) ảnh, thấy \(library.framed.count.pretty) ảnh có khung" } ?? (library.framed.isEmpty ? "Đang tìm ảnh có khung" : "Phần tô màu sẽ bị cắt. Bấm hoặc vuốt ngang qua ảnh để bỏ chọn.")
             Text(text).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit().rolling(text)
             if let p { WaveProgress(value: Double(p.done) / Double(p.total)).transition(.opacity) }
         }
@@ -79,14 +84,14 @@ struct ScanView: View {
 
     private var grid: some View {
         GeometryReader { box in
-            let count = max(3, Int(box.size.width / 150)), gap: CGFloat = 8
+            let count = max(2, max(3, Int(box.size.width / 150)) - zoom), gap: CGFloat = 8, columns = self.columns(count)
             let width = (box.size.width - 32 - gap * CGFloat(count - 1)) / CGFloat(count)
             ScrollView {
                 VStack(spacing: 12) {
                     status(.leading).padding(.horizontal, 8)
                     banners
                     HStack(alignment: .top, spacing: gap) {
-                        ForEach(Array(columns(count).enumerated()), id: \.offset) { c, column in
+                        ForEach(Array(columns.enumerated()), id: \.offset) { c, column in
                             LazyVStack(spacing: gap) {
                                 ForEach(Array(column.enumerated()), id: \.element.id) { row, photo in
                                     Tile(photo: photo, on: !model.skipped.contains(photo.id), width: width) {
@@ -100,12 +105,47 @@ struct ScanView: View {
                             }.frame(width: width)
                         }
                     }
+                    .contentShape(.rect)
+                    .gesture(Sweep { step, at in sweep(step, hit(at, columns, width, gap)) })
                 }
                 .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 24)
                 .animation(.settle, value: library.framed)
             }
+            .refreshable { await library.rescan() }
+            .simultaneousGesture(MagnifyGesture()
+                .onChanged { pinch in
+                    let k = pinch.magnification / pinched, next = min(1, max(-1, zoom + (k > 1.28 ? 1 : k < 0.78 ? -1 : 0)))
+                    if k > 1.28 || k < 0.78 { pinched = pinch.magnification }
+                    if next != zoom { withAnimation(.settle) { zoom = next } }
+                }
+                .onEnded { _ in pinched = 1 })
+            .sensoryFeedback(.impact(weight: .light), trigger: zoom)
         }
         .task { try? await Task.sleep(for: .seconds(0.9)); entered = true }
+    }
+
+    /// Ảnh nằm dưới ngón tay, tính theo đúng cách xếp cột.
+    private func hit(_ p: CGPoint, _ columns: [[Framed]], _ width: CGFloat, _ gap: CGFloat) -> String? {
+        let c = Int(max(0, p.x) / (width + gap))
+        guard columns.indices.contains(c) else { return nil }
+        var y: CGFloat = 0
+        for photo in columns[c] {
+            y += width / photo.ratio + gap
+            if p.y < y { return photo.id }
+        }
+        return nil
+    }
+
+    /// Chọn hoặc bỏ chọn cả dải từ ảnh đầu tới ảnh dưới ngón tay; vuốt lùi lại thì phần thừa trở về như cũ.
+    private func sweep(_ step: Sweep.Step, _ id: String?) {
+        switch step {
+        case .began: sweeping = id.map { (from: $0, base: model.skipped, choose: model.skipped.contains($0)) }
+        case .moved:
+            guard let s = sweeping, let id, let a = library.framed.firstIndex(where: { $0.id == s.from }), let b = library.framed.firstIndex(where: { $0.id == id }) else { return }
+            let range = Set(library.framed[min(a, b)...max(a, b)].map(\.id)), next = s.choose ? s.base.subtracting(range) : s.base.union(range)
+            if next != model.skipped { withAnimation(.snappy) { model.skipped = next } }
+        case .ended: sweeping = nil
+        }
     }
 
     /// Xếp ảnh vào cột đang thấp nhất để các cột dài bằng nhau.
@@ -130,6 +170,69 @@ struct ScanView: View {
     }
 }
 
+/// Vuốt ngang qua lưới như trong app Ảnh. Vuốt dọc thì nhường cho cuộn, vuốt từ mép trái thì nhường cho quay lại.
+/// Đã bắt đầu rồi thì đi hướng nào cũng được; tới gần mép trên hoặc dưới thì lưới tự cuộn.
+private struct Sweep: UIGestureRecognizerRepresentable {
+    enum Step { case began, moved, ended }
+    let step: (Step, CGPoint) -> Void
+
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Hand { Hand() }
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let pan = UIPanGestureRecognizer()
+        pan.maximumNumberOfTouches = 1
+        pan.delegate = context.coordinator
+        return pan
+    }
+    func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
+        let at = context.converter.localLocation
+        switch pan.state {
+        case .began:
+            let moved = pan.translation(in: nil)
+            step(.began, CGPoint(x: at.x - moved.x, y: at.y - moved.y))
+            step(.moved, at)
+        case .changed:
+            step(.moved, at)
+            context.coordinator.scroll(pan, at, step)
+        default:
+            context.coordinator.stop()
+            step(.ended, at)
+        }
+    }
+
+    @MainActor final class Hand: NSObject, UIGestureRecognizerDelegate {
+        private var drift: Task<Void, Never>?
+        func stop() { drift?.cancel(); drift = nil }
+
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let pan = g as? UIPanGestureRecognizer else { return false }
+            let v = pan.velocity(in: nil)
+            return abs(v.x) > abs(v.y) * 1.4 && pan.location(in: nil).x - pan.translation(in: nil).x > 28
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer }
+
+        func scroll(_ pan: UIPanGestureRecognizer, _ at: CGPoint, _ step: @escaping (Step, CGPoint) -> Void) {
+            stop()
+            var view = pan.view
+            while let v = view, !(v is UIScrollView) { view = v.superview }
+            guard let list = view as? UIScrollView, let room = list.window?.bounds.height else { return }
+            let y = pan.location(in: nil).y, speed = y < 150 ? (y - 150) / 8 : y > room - 170 ? (y - room + 170) / 8 : 0
+            if speed == 0 { return }
+            drift = Task {
+                var moved: CGFloat = 0
+                while !Task.isCancelled {
+                    let top = -list.adjustedContentInset.top, bottom = max(top, list.contentSize.height + list.adjustedContentInset.bottom - list.bounds.height)
+                    let next = min(bottom, max(top, list.contentOffset.y + speed)), d = next - list.contentOffset.y
+                    if d == 0 { return }
+                    moved += d
+                    list.contentOffset.y = next
+                    step(.moved, CGPoint(x: at.x, y: at.y + moved))
+                    try? await Task.sleep(for: .milliseconds(16))
+                }
+            }
+        }
+    }
+}
+
 /// Ảnh trong lưới: phần khung sẽ cắt được tô màu.
 private struct Tile: View {
     let photo: Framed
@@ -141,7 +244,7 @@ private struct Tile: View {
     var body: some View {
         Button(action: toggle) {
             Thumb(id: photo.id, side: 150)
-                .overlay { Shade(insets: photo.insets, width: photo.width, height: photo.height).fill(Color.clay.opacity(0.62), style: .init(eoFill: true)).opacity(on ? 1 : 0) }
+                .overlay { shade.opacity(on ? 1 : 0) }
                 .opacity(on ? 1 : 0.42)
                 .frame(width: width, height: width / photo.ratio)
                 .background(Color.tray).clipShape(.rect(cornerRadius: 14))
@@ -161,8 +264,14 @@ private struct Tile: View {
         .contextMenu {
             Button("Xem và chỉnh", systemImage: "crop", action: open)
             Button(on ? "Bỏ chọn" : "Chọn", systemImage: on ? "circle" : "checkmark.circle", action: toggle)
+        } preview: {
+            // Nhấn giữ: xem ảnh lớn cùng phần sẽ cắt mà không rời lưới.
+            let w = min(340, 460 * photo.ratio)
+            Thumb(id: photo.id, side: 460).overlay { shade }.frame(width: w, height: w / photo.ratio)
         }
     }
+
+    private var shade: some View { Shade(insets: photo.insets, width: photo.width, height: photo.height).fill(Color.clay.opacity(0.62), style: .init(eoFill: true)) }
 
     private struct Shade: Shape {
         let insets: Insets, width: Int, height: Int

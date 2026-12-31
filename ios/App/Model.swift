@@ -6,7 +6,7 @@ let repo = "https://github.com/sontungododod123/xoa-khung"
 /// Mỗi ảnh mở trong trình chỉnh được chép ra tệp tạm nên phải có giới hạn. Quét cả máy thì không giới hạn.
 let maxPhotos = 50
 
-enum Route: Hashable { case scan, editor, settings }
+enum Route: Hashable { case scan, editor, settings, tips }
 
 @MainActor @Observable
 final class PhotoItem: Identifiable {
@@ -17,7 +17,21 @@ final class PhotoItem: Identifiable {
     var adjusted = false
     /// Đã chạy hiệu ứng cắt khung lần đầu chưa.
     var revealed = false
+    /// Các bước chỉnh tay, để hoàn tác và làm lại.
+    var past: [Insets] = [], future: [Insets] = []
+    @ObservationIgnored private var marked = Date.distantPast
     init(_ source: PhotoSource) { self.source = source }
+
+    /// Ghi nhớ vết cắt trước khi đổi. `joining`: các lần bấm liền nhau gộp thành một bước.
+    func mark(joining: Bool = false) {
+        let quick = joining && !past.isEmpty && Date.now.timeIntervalSince(marked) < 0.8
+        marked = .now
+        if quick { return }
+        past.append(insets)
+        future = []
+    }
+    func undo() { if let last = past.popLast() { future.append(insets); insets = last; marked = .distantPast } }
+    func redo() { if let next = future.popLast() { past.append(insets); insets = next; marked = .distantPast } }
 
     var usable: Bool { photo != nil && !insets.isEmpty }
 }
@@ -31,6 +45,8 @@ struct Toast: Equatable {
 }
 
 struct Release: Decodable { let code: Int, name: String, notes: String }
+/// Bản phát hành chỉ dành cho iPhone thì phần chính của version.json vẫn là bản Android cũ.
+private struct Manifest: Decodable { let ios: Release? }
 enum UpdateState { case idle, checking, current, failed, available(Release) }
 
 @MainActor @Observable
@@ -113,6 +129,10 @@ final class AppModel {
             items.remove(at: at)
             current = items[min(at, items.count - 1)].id
         }
+        toast = Toast(text: "Đã bỏ 1 ảnh khỏi danh sách", action: "Hoàn tác") { [weak self] in
+            guard let self, self.path.contains(.editor), self.items.count < maxPhotos else { return }
+            withAnimation(.settle) { self.items.insert(item, at: min(at, self.items.count)); self.current = item.id }
+        }
     }
 
     /// Rời trình chỉnh: nếu có chỉnh tay chưa lưu thì cho vài giây để quay lại, rồi mới dọn.
@@ -154,7 +174,7 @@ final class AppModel {
 
     func applyToSameSize(_ item: PhotoItem) {
         let others = sameSize(item)
-        others.forEach { adjust($0, item.insets) }
+        others.forEach { $0.mark(); adjust($0, item.insets) }
         toast = Toast(text: "Đã áp dụng cho \(others.count) ảnh cùng cỡ")
     }
 
@@ -220,7 +240,8 @@ final class AppModel {
         do {
             var request = URLRequest(url: URL(string: "\(repo)/releases/latest/download/version.json")!)
             request.cachePolicy = .reloadIgnoringLocalCacheData
-            let release = try JSONDecoder().decode(Release.self, from: try await URLSession.shared.data(for: request).0)
+            let data = try await URLSession.shared.data(for: request).0, reader = JSONDecoder()
+            let release = try reader.decode(Manifest.self, from: data).ios ?? reader.decode(Release.self, from: data)
             let mine = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") ?? 0
             withAnimation(.settle) { update = release.code > mine ? .available(release) : .current }
         } catch { update = .failed }

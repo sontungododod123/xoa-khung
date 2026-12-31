@@ -7,6 +7,8 @@ struct HomeView: View {
     @State private var photos = false
     @State private var files = false
     @State private var viewing: URL?
+    @State private var album: [URL] = []
+    @State private var shared: Shared?
     @State private var time = Daytime.now
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.scenePhase) private var scene
@@ -43,7 +45,8 @@ struct HomeView: View {
         .background(Color.paper)
         .toolbar(.hidden, for: .navigationBar)
         .pickers(model, photos: $photos, files: $files)
-        .quickLookPreview($viewing)
+        .quickLookPreview($viewing, in: album)
+        .sheet(item: $shared) { ShareSheet(urls: $0.urls).presentationDetents([.medium, .large]).ignoresSafeArea() }
         .onChange(of: scene) { if scene == .active { time = .now } }
     }
 
@@ -60,16 +63,28 @@ struct HomeView: View {
         .appear(1, model.opened)
     }
 
+    /// Mở ảnh vừa bấm; vuốt ngang để xem các ảnh đã lưu còn lại.
+    private func view(_ id: String) async {
+        let ids = model.recent
+        album = await PhotoLibrary.export(ids)
+        if album.count != ids.count { album = await PhotoLibrary.export([id]) } // có ảnh không chép ra được thì chỉ mở đúng tấm này
+        viewing = album.count == ids.count ? ids.firstIndex(of: id).map { album[$0] } : album.first
+    }
+
     private var recent: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Đã lưu gần đây").font(.footnote.weight(.medium)).foregroundStyle(Color.soft).padding(.leading, 8)
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(model.recent, id: \.self) { id in
-                        Button { Task { viewing = await PhotoLibrary.export([id]).first } } label: {
+                        Button { Task { await view(id) } } label: {
                             Thumb(id: id, side: 100).frame(width: 68, height: 68).clipShape(.rect(cornerRadius: 14))
                         }
                         .buttonStyle(.press(0.92)).accessibilityLabel("Mở ảnh đã lưu")
+                        .contextMenu {
+                            Button("Xem", systemImage: "eye") { Task { await view(id) } }
+                            Button("Chia sẻ", systemImage: "square.and.arrow.up") { Task { shared = Shared(urls: await PhotoLibrary.export([id])) } }
+                        } preview: { Thumb(id: id, side: 320).frame(width: 320, height: 320) }
                         .scrollTransition { view, at in view.scaleEffect(1 - abs(at.value) * 0.2).opacity(1 - abs(at.value) * 0.6) }
                     }
                 }.padding(.horizontal, 8)
@@ -98,6 +113,7 @@ struct HomeView: View {
         .contentShape(.rect(cornerRadius: 30))
         .onTapGesture { photos = true }
         .matchedTransitionSource(id: "pick", in: space) { $0.clipShape(.rect(cornerRadius: 30)) }
+        .pull(.top, stays: true) { photos = true } // vuốt khung lên cũng mở thư viện
         .frame(maxWidth: 560).padding(.horizontal, 14).padding(.top, 6).padding(.bottom, 8)
         .accessibilityElement(children: .contain)
     }

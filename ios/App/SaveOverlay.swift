@@ -8,11 +8,12 @@ struct SaveOverlay: View {
     private var saver: Saver { model.saver }
 
     var body: some View {
-        ZStack {
+        // Màn hình dọc: thẻ nằm sát đáy, vừa tầm ngón cái.
+        ZStack(alignment: height == .compact ? .center : .bottom) {
             if let state = saver.state, !saver.hidden {
                 Color.black.opacity(0.45).ignoresSafeArea().transition(.opacity)
                     .onTapGesture { model.finishSaving() }.accessibilityHidden(true)
-                card(state).transition(.asymmetric(insertion: moved(0.84, 60), removal: moved(0.9, 90)))
+                card(state).transition(.asymmetric(insertion: moved(0.92, 260), removal: moved(0.94, 320)))
                 if let d = saver.done, !d.saved.isEmpty { Confetti().ignoresSafeArea().allowsHitTesting(false) }
             }
         }
@@ -31,11 +32,20 @@ struct SaveOverlay: View {
             case .done(let d): done(d)
             }
         }
-        .padding(28).frame(maxWidth: 380)
-        .background(Color.paper, in: .rect(cornerRadius: 34))
+        .padding(28).frame(maxWidth: height == .compact ? 380 : 460)
+        .background(Color.paper, in: .rect(cornerRadius: 40))
+        .overlay(alignment: .top) { if close != nil { Capsule().fill(Color.edge).frame(width: 38, height: 5).padding(.top, 10).transition(.opacity).accessibilityHidden(true) } }
+        .contentShape(.rect(cornerRadius: 40))
         .shadow(color: .black.opacity(0.18), radius: 30, y: 12)
-        .padding(24)
-        .accessibilityAddTraits(.isModal)
+        .padding(.horizontal, 10).padding(.bottom, 4)
+        .pull(.bottom, close)
+        .accessibilityAddTraits(.isModal).accessibilityAction(.escape) { close?() }
+    }
+
+    /// Kéo thẻ xuống: đang chạy thì thu nhỏ, xong rồi thì đóng. Chỉ vài ảnh thì xong ngay nên không cần thu nhỏ.
+    private var close: (() -> Void)? {
+        if let r = saver.running { return r.total > 3 ? { model.saveInBackground() } : nil }
+        return saver.done == nil ? nil : { model.finishSaving() }
     }
 
     @ViewBuilder private func picture(_ state: Saver.State) -> some View {
@@ -198,7 +208,7 @@ private struct Confetti: View {
                     for (i, b) in bits.enumerated() {
                         var c = c
                         c.opacity = min(1, (1 - t) * 3)
-                        c.translateBy(x: size.width / 2 + b.side * size.width * 0.62 * drag, y: size.height * (0.40 - b.force * 0.34 * drag + 0.95 * t * t))
+                        c.translateBy(x: size.width / 2 + b.side * size.width * 0.62 * drag, y: size.height * (0.56 - b.force * 0.34 * drag + 0.95 * t * t))
                         c.rotate(by: .degrees(b.spin * t)); c.scaleBy(x: 1, y: cos(t * 9 + b.beat))
                         c.fill(Path(roundedRect: CGRect(x: -b.long / 2, y: -2.5, width: b.long, height: 5), cornerRadius: 1.5), with: .color(Color.frameDots[i % 4]))
                     }

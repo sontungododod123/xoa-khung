@@ -37,6 +37,7 @@ struct ToastBar: View {
                 .glass(.rect(cornerRadius: 24))
                 .padding(.horizontal, 20)
                 .onTapGesture { model.toast = nil }
+                .pull(.top) { model.toast = nil }
                 .transition(.move(edge: .top).combined(with: .opacity).combined(with: .scale(scale: 0.8, anchor: .top)))
                 .id(toast.id)
                 .task {

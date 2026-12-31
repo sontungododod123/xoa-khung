@@ -7,10 +7,12 @@ struct EditorView: View {
     @State private var zoomed = false
     @State private var side = Side.bottom
     @State private var photos = false
+    /// Vết cắt lúc bắt đầu chỉnh tay, để bấm Hủy thì trả lại.
+    @State private var before: (insets: Insets, adjusted: Bool, steps: Int)?
     @Environment(\.verticalSizeClass) private var height
 
     private var index: Int { model.items.firstIndex { $0.id == model.item?.id } ?? 0 }
-    private var title: String { model.items.count > 1 ? "Ảnh \(index + 1) trên \(model.items.count)" : "Xóa khung" }
+    private var title: String { adjusting ? "Chỉnh tay" : model.items.count > 1 ? "Ảnh \(index + 1) trên \(model.items.count)" : "Xóa khung" }
 
     var body: some View {
         let layout = height == .compact ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
@@ -32,18 +34,37 @@ struct EditorView: View {
         .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let item = model.item {
-                if item.usable, !adjusting {
-                    Button(original ? "Xem ảnh đã xóa khung" : "Xem ảnh gốc", systemImage: original ? "rectangle.righthalf.inset.filled" : "rectangle.lefthalf.inset.filled") { original.toggle() }
-                        .contentTransition(.symbolEffect(.replace))
+                if adjusting {
+                    ToolbarItem(placement: .cancellationAction) { Button("Hủy") { cancel(item) } }
+                    ToolbarItemGroup(placement: .primaryAction) {
+                        Button("Hoàn tác", systemImage: "arrow.uturn.backward") { withAnimation(.settle) { item.undo() } }.disabled(item.past.isEmpty)
+                        Button("Làm lại", systemImage: "arrow.uturn.forward") { withAnimation(.settle) { item.redo() } }.disabled(item.future.isEmpty)
+                    }
+                } else if model.items.count > 1 {
+                    ToolbarItem(placement: .primaryAction) { Button("Bỏ ảnh này khỏi danh sách", systemImage: "trash") { model.remove(item) } }
                 }
-                Button("Bỏ ảnh này khỏi danh sách", systemImage: "trash") { model.remove(item) }
             }
         }
+        .navigationBarBackButtonHidden(adjusting)
         .onChange(of: model.current, initial: true) { original = false; zoomed = false; pickSide() }
         .onChange(of: model.item?.photo == nil) { pickSide() }
         .onChange(of: adjusting) { original = false }
         .sensoryFeedback(.selection, trigger: model.current)
         .pickers(model, photos: $photos)
+    }
+
+    private func adjust(_ item: PhotoItem) {
+        before = (item.insets, item.adjusted, item.past.count)
+        withAnimation(.settle) { adjusting = true }
+    }
+
+    private func cancel(_ item: PhotoItem) {
+        if let before {
+            item.adjusted = before.adjusted
+            item.past = Array(item.past.prefix(before.steps))
+            item.future = []
+        }
+        withAnimation(.settle) { if let before { item.insets = before.insets }; adjusting = false }
     }
 
     /// Chọn sẵn cạnh đang cắt nhiều nhất.
@@ -80,8 +101,15 @@ struct EditorView: View {
         let ready = model.ready.count
         return HStack(spacing: 10) {
             if !adjusting {
-                SideButton("Chỉnh tay") { withAnimation(.settle) { adjusting = true } }.frame(maxWidth: 150).disabled(item.photo == nil).opacity(item.photo == nil ? 0.5 : 1)
+                SideButton("Chỉnh tay") { adjust(item) }.frame(maxWidth: 150).disabled(item.photo == nil).opacity(item.photo == nil ? 0.5 : 1)
                     .transition(.move(edge: .leading).combined(with: .opacity))
+                Button { original.toggle() } label: {
+                    Image(systemName: original ? "rectangle.righthalf.inset.filled" : "rectangle.lefthalf.inset.filled").font(.system(size: 19, weight: .medium)).contentTransition(.symbolEffect(.replace))
+                        .foregroundStyle(original ? Color.onClayTint : Color.ink).frame(width: 54, height: 54)
+                        .background(original ? Color.clayTint : .clear, in: .circle).overlay { Circle().stroke(original ? .clear : Color.edge) }.contentShape(.circle)
+                }
+                .buttonStyle(.press(0.92)).disabled(!item.usable).opacity(item.usable ? 1 : 0.5).sensoryFeedback(.selection, trigger: original)
+                .accessibilityLabel(original ? "Xem ảnh đã xóa khung" : "Xem ảnh gốc").transition(.scale(0.6).combined(with: .opacity))
             }
             BigButton(adjusting ? "Xong" : ready > 1 ? "Lưu \(ready) ảnh" : "Lưu ảnh") { if adjusting { withAnimation(.settle) { adjusting = false } } else { model.save() } }
                 .disabled(!adjusting && (ready == 0 || model.items.contains { $0.photo == nil && !$0.failed }))
@@ -134,6 +162,8 @@ private struct AdjustPanel: View {
 
     private func nudge(_ by: Int) {
         let value = photo.clamp(item.insets, side, item.insets[side] + by)
+        if value == item.insets[side] { return }
+        item.mark(joining: true)
         withAnimation(.snappy(duration: 0.2)) { model.adjust(item, item.insets.with(side, value)) }
     }
 
@@ -159,7 +189,7 @@ private struct AdjustPanel: View {
                 step("plus", "Thêm 1 pixel phía \(side.label.lowercased())", 1)
             }
             HStack(spacing: 20) {
-                Button("Tự tìm lại") { withAnimation(.settle) { model.adjust(item, photo.detected) } }.disabled(item.insets == photo.detected)
+                Button("Tự tìm lại") { item.mark(); withAnimation(.settle) { model.adjust(item, photo.detected) } }.disabled(item.insets == photo.detected)
                 let same = model.sameSize(item).count
                 if same > 0 { Button("Áp dụng cho \(same) ảnh cùng cỡ") { model.applyToSameSize(item) } }
             }.font(.subheadline.weight(.medium)).frame(minHeight: 44)
@@ -196,6 +226,8 @@ private struct Filmstrip: View {
                             .scaleEffect(on ? 1 : 0.88).animation(.bouncy2, value: on)
                         }
                         .buttonStyle(.press(0.92)).accessibilityLabel("Ảnh \(i + 1)").accessibilityAddTraits(on ? .isSelected : []).id(item.id)
+                        .contextMenu { if model.items.count > 1 { Button("Bỏ khỏi danh sách", systemImage: "trash", role: .destructive) { model.remove(item) } } }
+                        .transition(.scale(0.5).combined(with: .opacity))
                     }
                     if model.items.count < maxPhotos {
                         Button(action: addMore) { Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(Color.soft).frame(width: 46, height: 46).background(Color.tray, in: .rect(cornerRadius: 10)) }

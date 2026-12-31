@@ -63,6 +63,9 @@ final class Library {
         }
     }
 
+    /// Kéo lưới xuống để tìm ảnh mới ngay.
+    func rescan() async { scan(); await running?.value }
+
     private func scanOnce() async {
         access = PhotoLibrary.access
         guard canRead else { framed = []; return }
