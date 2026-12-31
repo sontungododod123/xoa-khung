@@ -35,7 +35,7 @@ Apple ID miễn phí thì app chạy được 7 ngày, sau đó cắm máy và c
 - Giao diện sáng và tối, phong cảnh trang chủ đổi theo giờ trong ngày. Máy đã tắt hiệu ứng động thì app cũng đứng yên theo.
 - Mọi xử lý diễn ra trên máy. Ứng dụng chỉ dùng mạng để kiểm tra và tải bản mới từ trang này.
 
-Bản iPhone có thêm hành động "Xóa khung ảnh" cho app Phím tắt.
+Bản iPhone có thêm hành động "Xóa khung ảnh" cho app Phím tắt. Trong lưới ảnh, vuốt ngang để chọn cả dải và chụm hai ngón để đổi cỡ; khi chỉnh tay kéo được cả góc, hoàn tác và làm lại được. Danh sách đủ các cử chỉ nằm trong Cài đặt > Thao tác vuốt chạm.
 
 ## Quyền cần cấp trên Android
 

@@ -3,9 +3,11 @@
 #
 #   .\release.ps1 -Notes "Sửa lỗi nhận khung trên ảnh tối"
 #   .\release.ps1 -Notes "..." -Version 1.1.0     # tự đặt số phiên bản
+#   .\release.ps1 -Notes "..." -iPhone            # chỉ iPhone có bản mới, máy Android không bị bắt cập nhật
 param(
     [Parameter(Mandatory)][string]$Notes,
-    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
+    [switch]$iPhone
 )
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
@@ -42,17 +44,26 @@ Write-Host "== Phiên bản $name (mã $code)"
 $build = Join-Path ([IO.Path]::GetTempPath()) "xoakhung-release-$code"
 $dir = Get-Content local.properties -ErrorAction SilentlyContinue | Where-Object { $_ -like 'build.dir=*' } | Select-Object -First 1
 $out = if ($dir) { $dir.Substring(10).Trim() + '/app' } else { 'app/build' }
-Invoke-Step 'Chạy test và build APK' { .\gradlew.bat :app:testDebugUnitTest :app:assembleRelease --console=plain -q }
-
 New-Item -ItemType Directory -Force $build | Out-Null
-$apk = "$build\XoaKhung-$name.apk"
-Copy-Item "$out/outputs/apk/release/app-release.apk" $apk -Force
-$manifest = [ordered]@{
-    code = $code; name = $name; notes = $Notes
-    apk = "https://github.com/$repo/releases/download/v$name/XoaKhung-$name.apk"
-    sha256 = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLower()
-    size = (Get-Item $apk).Length
+if ($iPhone) {
+    # App Android đọc version.json của bản mới nhất, nên bản này mang theo nguyên thông tin và APK Android đang phát hành.
+    Remove-Item "$build\*.apk" -ErrorAction SilentlyContinue
+    Invoke-Step 'Lấy bản Android đang phát hành' { & $gh release download --repo $repo --pattern version.json --pattern '*.apk' --dir $build --clobber }
+    $manifest = [IO.File]::ReadAllText("$build\version.json", $utf8) | ConvertFrom-Json
+    $apk = (Get-Item "$build\*.apk").FullName
+    if ((Get-FileHash $apk -Algorithm SHA256).Hash -ne $manifest.sha256) { throw 'APK tải về không khớp version.json' }
+} else {
+    Invoke-Step 'Chạy test và build APK' { .\gradlew.bat :app:testDebugUnitTest :app:assembleRelease --console=plain -q }
+    $apk = "$build\XoaKhung-$name.apk"
+    Copy-Item "$out/outputs/apk/release/app-release.apk" $apk -Force
+    $manifest = [pscustomobject][ordered]@{
+        code = $code; name = $name; notes = $Notes
+        apk = "https://github.com/$repo/releases/download/v$name/XoaKhung-$name.apk"
+        sha256 = (Get-FileHash $apk -Algorithm SHA256).Hash.ToLower()
+        size = (Get-Item $apk).Length
+    }
 }
+$manifest | Add-Member ios ([ordered]@{ code = $code; name = $name; notes = $Notes }) -Force
 [IO.File]::WriteAllText("$build\version.json", ($manifest | ConvertTo-Json), $utf8)
 [IO.File]::WriteAllText("$build\notes.md", $Notes, $utf8)
 

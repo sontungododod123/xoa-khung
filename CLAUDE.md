@@ -10,13 +10,15 @@ Chủ dự án đã yêu cầu: sửa xong phải đẩy lên GitHub để app t
 .\release.ps1 -Notes "Mô tả thay đổi, viết cho người dùng"
 ```
 
+Chỉ sửa trong `ios/` thì thêm `-iPhone`: bản mới mang theo nguyên APK và thông tin Android đang phát hành, nên máy Android không bị bắt cập nhật; app iPhone đọc mục `ios` trong `version.json`.
+
 Script tự tăng phiên bản, chạy test, build APK đã ký, commit, push và tạo bản phát hành. `Notes` hiện trong màn hình cập nhật của app. Bản phát hành vừa công khai thì `.github/workflows/ios.yml` tự test, dựng IPA cùng số phiên bản và gắn vào chính bản đó (khoảng 20 phút); xem kết quả bằng `gh run list`. Sửa mỗi README hoặc tài liệu thì chỉ cần commit và push.
 
 ## Không được làm
 
 - Không commit `signing/`. Mất hoặc đổi khóa này thì mọi máy đã cài không cập nhật được nữa.
 - Không đổi `applicationId`, và không đổi `github.repo` trong `gradle.properties`: các bản đã cài đọc cập nhật từ địa chỉ đó.
-- Không tạo bản phát hành riêng cho iPhone: app Android đọc `releases/latest/download/version.json`, bản mới nhất mà thiếu file này thì hỏng cập nhật.
+- Không tự tạo bản phát hành cho iPhone ngoài `release.ps1 -iPhone`: app Android đọc `releases/latest/download/version.json`, bản mới nhất mà thiếu file này thì hỏng cập nhật.
 - Kho này công khai: không đưa ảnh mẫu của người dùng vào (có số điện thoại, tọa độ). Test dùng ảnh tự sinh.
 
 ## Cấu trúc
@@ -30,7 +32,7 @@ Script tự tăng phiên bản, chạy test, build APK đã ký, commit, push v�
 ### iPhone (`ios/`)
 
 - `Core/`: Gradle riêng, biên dịch chính thư mục `core/` ở trên thành thư viện `XoaKhungCore`; `Bridge.kt` là cửa cho Swift gọi. `golden.txt` là kết quả chuẩn: đổi `FrameDetector` hay `LosslessJpeg` thì ghi lại bằng `XK_RECORD=1 ./gradlew -p ios/Core jvmTest`, và tăng `format` trong `Library.swift` cùng lúc với `FORMAT` của Android.
-- `App/`: `Pixels` đọc và xoay ảnh, `Photo` là một ảnh đã mở và `PhotoLibrary` làm việc với app Ảnh, `Library` và `Saver` như bản Android, `Model` là trạng thái. `Motion` có `Film`, thứ diễn mọi cảnh rồi dừng hẳn.
+- `App/`: `Pixels` đọc và xoay ảnh, `Photo` là một ảnh đã mở và `PhotoLibrary` làm việc với app Ảnh, `Library` và `Saver` như bản Android, `Model` là trạng thái. `Motion` có `Film`, thứ diễn mọi cảnh rồi dừng hẳn, và `Pull`, thẻ kéo theo ngón tay. Cử chỉ phải tranh với cuộn hay vuốt về (`Sweep`, `TouchPad`) thì dùng bộ nhận của UIKit. Thêm cử chỉ thì thêm vào `TipsView`.
 - Máy Windows không build được. Đẩy lên nhánh `iphone` để GitHub chạy test trên máy ảo; ảnh chụp từng màn hình nằm trong artifact `test`. `project.yml` sinh ra dự án Xcode, không commit `.xcodeproj`.
 - `LaunchMark` trong Assets phải trùng nét với khung hình đầu của `Intro.swift`.
 

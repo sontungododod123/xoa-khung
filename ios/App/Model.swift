@@ -18,7 +18,8 @@ final class PhotoItem: Identifiable {
     /// Đã chạy hiệu ứng cắt khung lần đầu chưa.
     var revealed = false
     /// Các bước chỉnh tay, để hoàn tác và làm lại.
-    var past: [Insets] = [], future: [Insets] = []
+    var past: [Insets] = []
+    var future: [Insets] = []
     @ObservationIgnored private var marked = Date.distantPast
     init(_ source: PhotoSource) { self.source = source }
 
